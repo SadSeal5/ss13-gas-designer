@@ -1,3 +1,4 @@
+import { ART } from './art.js';
 import { DATA } from './data.js';
 import { checkMix, plan, replay, safeTemperature } from './planner.js';
 import { D } from './reactions.js';
@@ -12,7 +13,8 @@ import {
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const form = $('#form');
-const TANKS = 7;
+/** Tiles of every gas tank, on MetaStation and DeltaStation alike. */
+const TANKS = 9;
 const tankStock = () =>
   Object.fromEntries(
     Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * TANKS]),
@@ -53,6 +55,16 @@ const nameOf = (gas) =>
   gas.startsWith('item:') ? recipeOf(gas).name : gasName(gas);
 const colour = (gas) => `--gas:${DATA.gases[gas]?.color ?? 'var(--yellow)'}`;
 const dot = (gas) => `<span class="dot" style="${colour(gas)}"></span>`;
+/** A picture from the game, in whole pixels so that it stays sharp. */
+function sprite(id, scale = 1) {
+  const [width, height, source] = ART.sprites[id];
+  return `<img class="sprite" src="${source}" width="${width * scale}" height="${height * scale}" alt="">`;
+}
+/** The same in a drawing, centered. */
+function spriteIn(id, x, y) {
+  const [width, height, source] = ART.sprites[id];
+  return `<image class="sprite" href="${source}" x="${x - width / 2}" y="${y - height / 2}" width="${width}" height="${height}"/>`;
+}
 const list = (items) =>
   items.length < 2
     ? items.join('')
@@ -70,6 +82,19 @@ function titleOf(column) {
     `HFR, güç seviyesi ${column.params.level}`,
     `HFR, power level ${column.params.level}`,
   );
+}
+
+/** The machine that a stage needs, by the name of its picture. */
+function machineOf(column, env) {
+  if (column.whole) return 'crystallizer';
+  const method = METHODS[column.id];
+  if (!method) return 'hfr';
+  if (method.electrolyzer) return 'electrolyzer';
+  if (method.supermatter) return 'supermatter';
+  if (method.flow || method.free) return 'fire';
+  const beyond = beyondThermomachine(column.temperature, env);
+  if (beyond) return beyond === 'cold' ? 'exchanger' : 'fire';
+  return column.temperature > D.T20C ? 'heater' : 'freezer';
 }
 
 // --- State ----------------------------------------------------------------------------------------
@@ -328,10 +353,10 @@ function changed() {
 
 // --- Pipes ----------------------------------------------------------------------------------------
 
-const VESSEL = 176;
+const VESSEL = 212;
 const PORT = 34;
 const LABEL = 122;
-const STORE = 132;
+const STORE = 140;
 const pipeWidth = (moles, most) => 4 + 11 * Math.sqrt(moles / most);
 
 /** What a stage takes and gives in all, and what it only borrows. */
@@ -566,7 +591,7 @@ const drawPipe = (link, d, id, tag) => ({
 const tagOf = (link, x, y) =>
   `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? L('katalizör', 'catalyst') : number(link.moles)}</text>`;
 
-function drawPipes(made) {
+function drawPipes(made, env) {
   const graph = graphOf(made);
   const { nodes, pieces, returns, width, height } = arrangeGraph(graph);
   const { links } = graph;
@@ -610,9 +635,9 @@ function drawPipes(made) {
     if (node.kind === 'store')
       return `<g class="node" data-near="${near}" style="${colour(node.gas)}">
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>
-        <rect class="band" x="${x + 10}" y="${y + h / 2 - 15}" width="9" height="30" rx="3"/>
-        <text class="name" x="${x + 28}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
-        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? L('stoktan', 'from stock') : L('başlangıç', 'to start')} ${number(node.moles)}</text>
+        ${spriteIn(node.gas, x + 19, y + h / 2)}
+        <text class="name" x="${x + 36}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
+        <text class="detail" x="${x + 36}" y="${y + h / 2 + 14}">${node.raw ? L('stoktan', 'from stock') : L('başlangıç', 'to start')} ${number(node.moles)}</text>
       </g>`;
     if (node.kind === 'goal') {
       const wanted = Object.entries(made.demand);
@@ -628,8 +653,9 @@ function drawPipes(made) {
             ];
       return `<g class="node goal" data-near="${near}">
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
-        <text class="name" x="${x + 14}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
-        <text class="detail" x="${x + 14}" y="${y + h / 2 + 15}">${lines[1]}</text>
+        ${wanted.length === 1 ? spriteIn(wanted[0][0], x + 26, y + h / 2) : ''}
+        <text class="name" x="${x + (wanted.length === 1 ? 48 : 14)}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
+        <text class="detail" x="${x + (wanted.length === 1 ? 48 : 14)}" y="${y + h / 2 + 15}">${lines[1]}</text>
       </g>`;
     }
     const { step, index } = node;
@@ -641,9 +667,10 @@ function drawPipes(made) {
     const top = y + h / 2 - (words.length ? 18 : 9);
     return `<a href="#step-${index + 1}" data-step="${index + 1}"><g class="node" data-near="${near}">
       <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
-      <text class="name" x="${x + 12}" y="${top + 4}">${index + 1}. ${html(first)}</text>
-      ${words.length ? `<text class="name" x="${x + 12}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
-      <text class="detail" x="${x + 12}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
+      ${spriteIn(machineOf(step.column, env), x + 24, y + h / 2)}
+      <text class="name" x="${x + 48}" y="${top + 4}">${index + 1}. ${html(first)}</text>
+      ${words.length ? `<text class="name" x="${x + 48}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
+      <text class="detail" x="${x + 48}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
     </g></a>`;
   });
   return `<div class="pipes scroll" tabindex="0" role="group" aria-label="${L('Akış şeması', 'Flow diagram')}">
@@ -802,6 +829,84 @@ function watchChart(figure, { points, gases }) {
   svg.addEventListener('pointerleave', hide);
 }
 
+// --- Station --------------------------------------------------------------------------------------
+
+const STATIONS = { meta: 'MetaStation', delta: 'DeltaStation' };
+/** Size of the names on the map: the map of DeltaStation is shown smaller. */
+const LETTERS = { meta: 20, delta: 26 };
+const TILE = 32;
+let station = 'meta';
+let close = false;
+
+/** Where a stage can be done, by the name of the place on the map. */
+function placeOf(column, env) {
+  const machine = machineOf(column, env);
+  if (machine === 'heater' || machine === 'freezer') return 'heat';
+  // Others only take the heat of a fire, they are not done inside of it.
+  const burns = METHODS[column.id]?.flow || METHODS[column.id]?.free;
+  return machine === 'fire' && burns ? 'burn' : machine;
+}
+
+function stationSection(made, env) {
+  const { width, height, places } = ART.maps[station];
+  const size = LETTERS[station];
+  const marks = [];
+  for (const gas in made.raw) {
+    if (made.raw[gas] <= 0.005 || !places[gas]) continue;
+    const [x, y, w, h] = places[gas][0].map((n) => n * TILE);
+    const middle = x + w / 2;
+    marks.push(`<g><rect class="tank" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+      <text x="${middle}" y="${y + h - size * 1.5}" font-size="${size}">${html(gasName(gas))}</text>
+      <text x="${middle}" y="${y + h - size * 0.4}" font-size="${size}">${number(made.raw[gas])} mol</text></g>`);
+  }
+  const here = {};
+  const absent = [];
+  made.steps.forEach((step, i) => {
+    const place = placeOf(step.column, env);
+    if (places[place]) here[place] = [...(here[place] ?? []), i];
+    else absent.push(i);
+  });
+  for (const place in here) {
+    const boxes = places[place].map((box) => box.map((n) => n * TILE));
+    for (const [x, y, w, h] of boxes)
+      marks.push(
+        `<rect class="spot" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="4"/>`,
+      );
+    const [x, y, w] = boxes[0];
+    const r = size * 0.85;
+    here[place].forEach((i, n) => {
+      const cx = x + w + 8 + r + n * (2 * r + 4);
+      marks.push(`<a href="#step-${i + 1}" data-step="${i + 1}"><title>${html(titleOf(made.steps[i].column))}</title>
+        <circle cx="${cx}" cy="${y + r - 4}" r="${r}"/><text class="count" x="${cx}" y="${y + r - 4 + size * 0.36}" font-size="${size}">${i + 1}</text></a>`);
+    });
+  }
+  if (!marks.length) return '';
+  const name = STATIONS[station];
+  const away = absent.map(
+    (i) => `${i + 1}. ${html(titleOf(made.steps[i].column))}`,
+  );
+  const button = (id) =>
+    `<button type="button" data-station="${id}" aria-pressed="${id === station}">${STATIONS[id]}</button>`;
+  return `<section class="station"><h3>${L('İstasyonda nerede?', 'Where on the station?')}</h3>
+    <div class="plans">${Object.keys(STATIONS).map(button).join('')}
+      <button type="button" id="zoom" aria-pressed="${close}">${L('Yakından bak', 'Look closer')}</button></div>
+    <div class="map ${station}${close ? ' close' : ''}" tabindex="0" role="group" aria-label="${L(`${name} atmos bölümü`, `Atmospherics on ${name}`)}">
+      <svg viewBox="0 0 ${width * TILE} ${height * TILE}" style="--width:${width * TILE}px">
+        <image href="img/${station}.png" width="${width * TILE}" height="${height * TILE}"/>${marks.join('')}
+      </svg>
+    </div>
+    <p class="hint">${L('Mavi kutular gaz alacağın tanklar, sarı numaralar aşamaların yapılabileceği yerlerdir. Numaraya basınca tarifine gider.', 'Blue boxes are the tanks to take gas from, yellow numbers are places where a stage can be done. A number leads to its recipe.')}${
+      away.length
+        ? ` ${L(`Haritada hazır yeri olmayanlar: ${away.join(', ')}.`, `Without a ready place on this map: ${away.join(', ')}.`)}`
+        : ''
+    }</p></section>`;
+}
+
+/** The pictures are next to the page. Without them there is nothing to show. */
+function watchMap(section) {
+  $('image', section).addEventListener('error', () => section.remove());
+}
+
 // --- Stages ---------------------------------------------------------------------------------------
 
 const facts = (rows) =>
@@ -819,7 +924,7 @@ function gasTable(head, rows) {
     <tbody>${rows
       .map(
         ([gas, ...cells]) =>
-          `<tr><td>${dot(gas)}${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+          `<tr><td><span class="item">${sprite(gas)}</span>${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
       )
       .join('')}</tbody></table></div>`;
 }
@@ -1130,6 +1235,16 @@ function stageBody(step, env, chart, id) {
 
 // --- Result ---------------------------------------------------------------------------------------
 
+/** What the target looks like in the game. */
+function pictures(target) {
+  if (target.type === 'crystal') return sprite(`item:${target.recipe}`, 2);
+  if (target.type === 'gas') return sprite(target.gas, 2);
+  return Object.keys(target.parts)
+    .filter((gas) => target.parts[gas] > 0)
+    .map((gas) => sprite(gas, 2))
+    .join('');
+}
+
 function headline(target) {
   if (target.type === 'gas')
     return `${number(target.moles)} mol ${html(gasName(target.gas))}`;
@@ -1316,7 +1431,7 @@ function render() {
   const { target, env, stock } = request;
   const box = $('#result');
   if (result.failed) {
-    box.innerHTML = `<h2>${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
+    box.innerHTML = `<h2>${pictures(target)}${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
     return;
   }
   const plans = [result.main, ...result.alternatives];
@@ -1340,10 +1455,11 @@ function render() {
       <small>${duration(item.seconds)}, ${L(`stokun ${percent(item.rawShare)} kadarı`, `${percent(item.rawShare)} of the stock`)}</small>
     </button>`;
   box.innerHTML = `
-    <h2>${headline(target)}</h2>
+    <h2>${pictures(target)}${headline(target)}</h2>
     <p class="lead">${lead}</p>
     ${plans.length > 1 ? `<div class="plans">${plans.map(button).join('')}</div>` : ''}
-    ${made.steps.length ? drawPipes(made) : ''}
+    ${made.steps.length ? drawPipes(made, env) : ''}
+    ${stationSection(made, env)}
     ${target.type === 'mix' ? mixSection(target) : ''}
     ${rawSection(made, stock)}
     ${starterSection(made, env)}
@@ -1352,7 +1468,7 @@ function render() {
         ? `<h3>${L('Aşamalar', 'Stages')}</h3><ol class="steps">${made.steps
             .map(
               (step, i) => `<li class="step" id="step-${i + 1}">
-          <div class="number">${i + 1}</div>
+          <div class="number">${i + 1}${sprite(machineOf(step.column, env), 2)}</div>
           <div class="body"><header><h4>${html(titleOf(step.column))}</h4><p class="gives">${givesText(step)}</p></header>
           ${stageBody(step, env, charts[i], i)}</div></li>`,
             )
@@ -1361,6 +1477,8 @@ function render() {
       <p class="lead">${L(`Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.`, `The times are for reactions and heating. Stages run one after another, and every batch adds ${TURNAROUND_SECONDS} s for filling and emptying. Laying pipes and pump speed are not included. Gas is taken to be spread evenly over the tiles, and what is left of a batch to be filtered out and used again. Raw gas is compared by its share of the stock and not by moles, so rare gas counts as more expensive.`)}</p>`
         : ''
     }`;
+  const map = $('.station', box);
+  if (map) watchMap(map);
   const pipes = $('.pipes', box);
   if (pipes) watchPipes(pipes);
   for (const figure of box.querySelectorAll('[data-chart]'))
@@ -1374,7 +1492,20 @@ form.elements.recipe.innerHTML = Object.entries(DATA.recipes)
   .map(([id, { name }]) => `<option value="${id}">${html(name)}</option>`)
   .join('');
 
-const LANGUAGE = 'gas-designer.lang';
+// Pages from the disk may not have a storage. Choices are only for one visit then.
+function remember(name, value) {
+  try {
+    localStorage.setItem(`gas-designer.${name}`, value);
+  } catch {}
+}
+function recall(name) {
+  try {
+    return localStorage.getItem(`gas-designer.${name}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Shows everything in a language. */
 function speak(to) {
   lang = to;
@@ -1390,12 +1521,8 @@ function speak(to) {
 
 /** What the visitor chose before, or else the first language of the browser. */
 function firstLanguage() {
-  try {
-    const chosen = localStorage.getItem(LANGUAGE);
-    if (chosen === 'tr' || chosen === 'en') return chosen;
-  } catch {
-    // Pages from the disk may not have a storage.
-  }
+  const chosen = recall('lang');
+  if (chosen === 'tr' || chosen === 'en') return chosen;
   return navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
 }
 
@@ -1403,11 +1530,7 @@ $('#lang').addEventListener('click', ({ target }) => {
   const to = target.dataset.lang;
   if (!to || to === lang) return;
   speak(to);
-  try {
-    localStorage.setItem(LANGUAGE, to);
-  } catch {
-    // Then it is only for this visit.
-  }
+  remember('lang', to);
   fillRows();
   if (shown) render();
 });
@@ -1428,7 +1551,17 @@ form.addEventListener('click', ({ target }) => {
 $('#result').addEventListener('click', (event) => {
   const choice = event.target.closest('[data-plan]');
   const step = event.target.closest('[data-step]');
-  if (choice) {
+  const place = event.target.closest('[data-station]');
+  if (place) {
+    station = place.dataset.station;
+    remember('station', station);
+    render();
+    $(`[data-station="${station}"]`).focus();
+  } else if (event.target.closest('#zoom')) {
+    close = !close;
+    render();
+    $('#zoom').focus();
+  } else if (choice) {
     shown.choice = Number(choice.dataset.plan);
     render();
     $(`[data-plan="${shown.choice}"]`).focus();
@@ -1448,6 +1581,7 @@ addEventListener('hashchange', () => {
   calculate();
 });
 speak(firstLanguage());
+if (Object.hasOwn(STATIONS, recall('station'))) station = recall('station');
 readHash();
 fillForm();
 calculate();

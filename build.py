@@ -254,7 +254,7 @@ def bundle(data: str) -> str:
     parts = {
         "STYLE": (HERE / "src/style.css").read_text(encoding="utf-8").strip(),
         "ENGINE": "\n\n".join(map(script, MODULES)),
-        "UI": script("ui.js"),
+        "UI": script("art.js") + "\n\n" + script("ui.js"),
     }
     for name, text in parts.items():
         page = page.replace(f"/*{name}*/", text)

@@ -363,11 +363,6 @@ main {
 	stroke-width: 4;
 }
 
-.pipes .band {
-	fill: var(--gas);
-	stroke: var(--ink);
-	stroke-width: 1.5;
-}
 
 .pipes text {
 	fill: var(--ink);
@@ -394,6 +389,78 @@ main {
 	cursor: pointer;
 }
 
+/* The map of the station */
+.map {
+	margin-top: 0.75rem;
+	overflow: auto;
+}
+
+.map svg {
+	display: block;
+	width: 100%;
+	max-width: var(--width);
+	min-width: 40rem;
+	border-radius: 3px;
+	/* Space is black in the game, whatever the page looks like. */
+	background: #05070b;
+}
+
+.map.delta svg {
+	max-width: 40rem;
+	min-width: 30rem;
+}
+
+.map.close {
+	max-height: 80vh;
+}
+
+.map.close svg {
+	width: var(--width);
+	min-width: var(--width);
+	max-width: none;
+}
+
+.map.close image {
+	image-rendering: pixelated;
+}
+
+.map .tank,
+.map .spot {
+	fill: none;
+	stroke: #6cc3e2;
+	stroke-width: 5;
+}
+
+.map .spot {
+	stroke: #f5bd1f;
+}
+
+.map text {
+	fill: #fff;
+	stroke: #05070b;
+	stroke-width: 6px;
+	stroke-linejoin: round;
+	paint-order: stroke;
+	font-weight: 600;
+	text-anchor: middle;
+}
+
+.map circle {
+	fill: #f5bd1f;
+	stroke: #05070b;
+	stroke-width: 3;
+}
+
+.map .count {
+	fill: #05070b;
+	stroke: none;
+}
+
+#zoom {
+	margin-left: auto;
+	color: var(--blue);
+}
+
 /* Stages */
 .steps {
 	margin: 0;
@@ -403,7 +470,7 @@ main {
 
 .step {
 	display: grid;
-	grid-template-columns: 2.75rem minmax(0, 1fr);
+	grid-template-columns: 5.5rem minmax(0, 1fr);
 	padding: 1.5rem 0;
 	border-top: 1px solid var(--seam);
 	scroll-margin-top: 1rem;
@@ -413,6 +480,11 @@ main {
 	font-size: 1.75rem;
 	font-weight: 300;
 	line-height: 1;
+}
+
+.number img {
+	display: block;
+	margin-top: 0.75rem;
 }
 
 .body {
@@ -483,6 +555,23 @@ thead th {
 
 tbody tr {
 	border-top: 1px solid var(--seam);
+}
+
+.sprite {
+	image-rendering: pixelated;
+}
+
+h2 .sprite {
+	margin-right: 0.75rem;
+	vertical-align: -0.125em;
+}
+
+.item {
+	display: inline-flex;
+	justify-content: center;
+	width: 2rem;
+	margin-right: 0.5rem;
+	vertical-align: middle;
 }
 
 .dot {

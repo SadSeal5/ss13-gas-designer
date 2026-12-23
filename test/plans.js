@@ -4,7 +4,7 @@ import { DATA } from '../src/data.js';
 import { plan, replay } from '../src/planner.js';
 
 export const STOCK = Object.fromEntries(
-  Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * 7]),
+  Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * 9]),
 );
 export const ENV = {
   tier: 1,

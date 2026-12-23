@@ -371,11 +371,6 @@ main {
 	stroke-width: 4;
 }
 
-.pipes .band {
-	fill: var(--gas);
-	stroke: var(--ink);
-	stroke-width: 1.5;
-}
 
 .pipes text {
 	fill: var(--ink);
@@ -402,6 +397,78 @@ main {
 	cursor: pointer;
 }
 
+/* The map of the station */
+.map {
+	margin-top: 0.75rem;
+	overflow: auto;
+}
+
+.map svg {
+	display: block;
+	width: 100%;
+	max-width: var(--width);
+	min-width: 40rem;
+	border-radius: 3px;
+	/* Space is black in the game, whatever the page looks like. */
+	background: #05070b;
+}
+
+.map.delta svg {
+	max-width: 40rem;
+	min-width: 30rem;
+}
+
+.map.close {
+	max-height: 80vh;
+}
+
+.map.close svg {
+	width: var(--width);
+	min-width: var(--width);
+	max-width: none;
+}
+
+.map.close image {
+	image-rendering: pixelated;
+}
+
+.map .tank,
+.map .spot {
+	fill: none;
+	stroke: #6cc3e2;
+	stroke-width: 5;
+}
+
+.map .spot {
+	stroke: #f5bd1f;
+}
+
+.map text {
+	fill: #fff;
+	stroke: #05070b;
+	stroke-width: 6px;
+	stroke-linejoin: round;
+	paint-order: stroke;
+	font-weight: 600;
+	text-anchor: middle;
+}
+
+.map circle {
+	fill: #f5bd1f;
+	stroke: #05070b;
+	stroke-width: 3;
+}
+
+.map .count {
+	fill: #05070b;
+	stroke: none;
+}
+
+#zoom {
+	margin-left: auto;
+	color: var(--blue);
+}
+
 /* Stages */
 .steps {
 	margin: 0;
@@ -411,7 +478,7 @@ main {
 
 .step {
 	display: grid;
-	grid-template-columns: 2.75rem minmax(0, 1fr);
+	grid-template-columns: 5.5rem minmax(0, 1fr);
 	padding: 1.5rem 0;
 	border-top: 1px solid var(--seam);
 	scroll-margin-top: 1rem;
@@ -421,6 +488,11 @@ main {
 	font-size: 1.75rem;
 	font-weight: 300;
 	line-height: 1;
+}
+
+.number img {
+	display: block;
+	margin-top: 0.75rem;
 }
 
 .body {
@@ -491,6 +563,23 @@ thead th {
 
 tbody tr {
 	border-top: 1px solid var(--seam);
+}
+
+.sprite {
+	image-rendering: pixelated;
+}
+
+h2 .sprite {
+	margin-right: 0.75rem;
+	vertical-align: -0.125em;
+}
+
+.item {
+	display: inline-flex;
+	justify-content: center;
+	width: 2rem;
+	margin-right: 0.5rem;
+	vertical-align: middle;
 }
 
 .dot {
@@ -674,12 +763,12 @@ tbody tr {
     </details>
     <details>
       <summary data-tr="Eldeki gaz (mol)">Gas in stock (mol)</summary>
-      <p class="hint" data-tr="Başlangıç değerleri MetaStation tanklarıdır.">It starts with the tanks of MetaStation.</p>
+      <p class="hint" data-tr="Başlangıç değerleri MetaStation ve DeltaStation tanklarıdır, ikisi aynı.">It starts with the tanks of MetaStation and DeltaStation, which are the same.</p>
       <div id="stock" class="rows"></div>
       <button type="button" id="add-stock" data-tr="Gaz ekle">Add gas</button>
       <button type="button" id="reset-stock" data-tr="Tanklara dön">Back to the tanks</button>
     </details>
-    <p class="hint"><a href="https://github.com/SadSeal5/ss13-gas-designer" data-tr="Kaynak kod">Source code</a> (AGPL-3.0)</p>
+    <p class="hint"><a href="https://github.com/SadSeal5/ss13-gas-designer" data-tr="Kaynak kod">Source code</a> (AGPL-3.0)<br><span data-tr="Oyun görüntüleri:">Game pictures:</span> <a href="https://github.com/tgstation/tgstation">/tg/station</a> (CC BY-SA 3.0)</p>
   </form>
   <main>
     <p id="status" role="status"></p>
@@ -3995,9 +4084,318 @@ function plan({ target, objective, stock, env }) {
 }
 </script>
 <script type="module">
+// Written by art.py, do not edit.
+const ART = {
+  "maps": {
+    "meta": {
+      "width": 46,
+      "height": 34,
+      "places": {
+        "burn": [
+          [2, 29, 2, 3]
+        ],
+        "co2": [
+          [24, 26, 3, 3]
+        ],
+        "crystallizer": [
+          [26, 7, 1, 1]
+        ],
+        "electrolyzer": [
+          [1, 25, 1, 1]
+        ],
+        "heat": [
+          [23, 19, 2, 1],
+          [24, 9, 1, 1]
+        ],
+        "hfr": [
+          [34, 7, 3, 3]
+        ],
+        "n2": [
+          [10, 26, 3, 3]
+        ],
+        "n2o": [
+          [32, 26, 3, 3]
+        ],
+        "o2": [
+          [14, 26, 3, 3]
+        ],
+        "plasma": [
+          [28, 26, 3, 3]
+        ]
+      }
+    },
+    "delta": {
+      "width": 35,
+      "height": 53,
+      "places": {
+        "burn": [
+          [2, 8, 3, 2]
+        ],
+        "co2": [
+          [4, 30, 3, 3]
+        ],
+        "electrolyzer": [
+          [31, 18, 1, 2]
+        ],
+        "heat": [
+          [14, 30, 1, 2]
+        ],
+        "hfr": [
+          [24, 5, 3, 3]
+        ],
+        "n2": [
+          [4, 20, 3, 3]
+        ],
+        "n2o": [
+          [4, 38, 3, 3]
+        ],
+        "o2": [
+          [4, 16, 3, 3]
+        ],
+        "plasma": [
+          [4, 34, 3, 3]
+        ]
+      }
+    }
+  },
+  "sprites": {
+    "heater": [
+      31,
+      26,
+      "data:image/png;base64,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"
+    ],
+    "freezer": [
+      31,
+      26,
+      "data:image/png;base64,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"
+    ],
+    "crystallizer": [
+      27,
+      54,
+      "data:image/png;base64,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"
+    ],
+    "electrolyzer": [
+      31,
+      29,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAB8AAAAdCAMAAABluEcAAAAAjVBMVEUAAAA4SLMwMDBDSEs/Pz9dceBUUVB5fH5jZ2oYIFQlMX8mMHQqN4tTQwIsLCyampcuMTMcJl4aGhoeITM0QY0uO5bGxMBlZWWLjImxr6lmZmN0dnSyJjQVFRUGBgY9TKDFxccOEB8oM3RraGbm4NK4uLgjIyOjprNkZGRsewEaSCZDU7M8S6YsOY4qNXjjG1t6AAAAAXRSTlMAQObYZgAAARdJREFUeNp9jtt2gyAQRQGjMIKNVRN7SYyaNLde/v/zCgModtGcp7P2HoYhZJkbeZwqBvk64mfItyfdi8AXHpoI/rHl4o930CQRnIvE+rZqrXcQUwpRGliQ9lydW1MmaDfYwSefEOIHL9hTnxDq+8r165s+JaU+6QzNJE/eeRJoM+BgsJ+m1K3XLbJfv/KvKY3s17ymNd3t0C/2c9Pce+cdXPp9t/f7Fz7LrO/uHa1r5xFiWJax6b33FgY+X9wf85+5zRfNo/4AVOrQJu43B8hlP0jZbP7zcrhc+0e+v16GqGcEVANSDr2UowLC2Go1eV0ZAzWCMvcp7VngdTMD8P3z7GI8wknjQAMKA07jgGnHIw6M4MJm+AtK7RT4+q7/sgAAAABJRU5ErkJggg=="
+    ],
+    "hfr": [
+      32,
+      32,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAq1BMVEUAAABeXl7S0tLl5RO4uLgBlwEAjgDa2trHDw/Pz8+goKDfBgbMzMyhoaFUndztr1kAM/+ZADPMMzPs7Ox8fHyFnrfU1NRYoN7CwsKOpr/Y2NhhqeLvtmHKysrOzs7Q0NBRmttmse7Z2dnrqVHsrFaDnreIpsOzs7OdnJykpKScnJwFnwcAAGYfHx/8u2ONpr3R0dEAM5ne3jGDg4MAAP+1tbWGhoa0tLRZWVkJO0T1AAAAAXRSTlMAQObYZgAAAfBJREFUeNp9U+eaozAMxDJyNxBI773tJdl25f2f7GRzJNyXb9f8CGRGo2JNwlhHJF8dzljCmMIv8UDoKIX0Ew67n3+fXKlOItCK+h+W3g+L4ZxbQepCiSKmSqVM5XAo05lMKZqzos6O1tIr66YS3KyveXNYYVWsn3IoVQQc5osx5+MFAMi0WyiLGBvEQAk4LLMJH0yyFb3aEH7vnxgBz/TrmvfX1JeySiA+2mdCdQK+2U55Pt1edQYoZMrueIpgVabzygF34KpcZxjqYA0u6ZNUrdqNeG+02xNDwIMRCSu4VvvD0XtzOh5u1QaXc/cgEH/Qz13vXJbelOW553IxAK1bCuPJegojX3ohfHkawRQn4/5DYYi1gvfi5UUYQwpICsMngjGB4P2TQpPiVKfwTwqSpk0PFem7VORx57aYLWYtBTdf6k11ozYLczof9jTnFegWIVwvDXK/859m1LuFUUJ7lJzHq1KVM2+mHnUbp+2Kl63sdUsEkW909v4fnnBaF2VtBq/mhxF9iudhZVoEWji6b1hlRMDBEuC9jcf9UypkWQQCzAE4rRxjD/sUHYVhEiIQtIPYVtEYJMajoG5nKfv5Sw5lWPskMuoMCdkTo7Eu7PfHpbEWJ7NEnPzV2PPyJ/m4tGrjIZpZyo7fuvtb+/8FZIMirxAvavsAAAAASUVORK5CYII="
+    ],
+    "supermatter": [
+      32,
+      47,
+      "data:image/png;base64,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"
+    ],
+    "fire": [
+      14,
+      12,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAMCAMAAABlXnzoAAAAElBMVEUAAAD/gED/AAD//wA+Pj4AAACrDhoBAAAAAXRSTlMAQObYZgAAAExJREFUeNpVTQsOgFAIEtD7XzmwVj2nGz+1KsX6F1h4oDKHC4GIgl0jTD10inDblnloRKV34zbFxGEijJQo41rt6Ozpbt/tWfw9nhddPcwA29hMR7YAAAAASUVORK5CYII="
+    ],
+    "exchanger": [
+      15,
+      32,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAgCAMAAAD68tKbAAAADFBMVEUAAAAAAAAVFRUVFhi8LFf7AAAAAXRSTlMAQObYZgAAABlJREFUeNpjYGRiZKAQMyNhhgHAo/aTbz8AJP4CJf9EOBMAAAAASUVORK5CYII="
+    ],
+    "n2": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAA4Phabpj/w8Hu0vEzh4WyTm4dPVx///5bz++e2vqpYYEz//7RaYyNMAABMIAA/OAAAOQA/AAAALADp5E3rAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "o2": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAJIDcdW5gla7FJovA9keFhwP8NLU7Y7e1/3v+ltbXN4eEPNFi3yclMAABMIAA/OAAAOQA/AAAALADdbR/0AAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkYt2hiAMg2l6geHc9f3fdWmL/1k8Kv0oMeAYY8w530scjNKUf2omWo3VonLQnPFGxZwvFGFmACIeJEqJgrc0QiPw0mOPXGYw5x3ni4WMnWYhbYVoaBEoM5Eb3iEcdyKa7iVwCrI2S6YSXfLz8fn1/SsrcwxxtoQmcq5kOcQ483hxaIlcAU2veidCVJHiRKS9M5Z3Lmew9BLLIyivAIzBwO1yL+WlygKDz5uDXsj00ERb3DSJXjsRs937Wrqoa98VFY6Drn2xSATF08Uh6ijw8vIi1cZd9hcbFWuih9RRawnnnzVsVfEH19cHyr1xiSsAAAAASUVORK5CYII="
+    ],
+    "co2": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAASEhE2NTJubGhCQD1gXlqJiYkaGRiIhoLp6emsrKxOTk6mpKAeHRtMAABMIAA/OAAAOQA/AAAALABfsXNYAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "plasma": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAM1BMVEUAAAA7CQCkHQPwSiS8JgjhPhsAAAD/YjpTDQD/gFhfDwBMAABMIAA/OAAAOQA/AAAALAD8rSypAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkQtyxDAIQ40A4d1+tvc/bQXOtiGTjHkjK8Jea62993NKizW17VaHWYxwJGEX2rseqtr7D1W5O4CqN7JQWUCvHYSDoCcue/Q2h6feuv44yKV0LztWqAO9CmMmd+QJkRh/o8ENqYI51DYKt9fH59f3j3kMSkkqGqV2qpVKsrdXdCeUBKK9AlAjhCLVdAWpGPICK0l3MotoL3NK2F6S0BUMGjeC7cUINVj69mIG6vSIRgrj0SSyt3RUzThoVG2PBP5V2SGIuwqco7h7cc5LY2jKUWm0c6waKDt9BnluqI9aVD2uOzvw1DS/hrkHSWJ35nAAAAAASUVORK5CYII="
+    ],
+    "n2o": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAwDw6ELCrfX1yaNjTKUk+WdHJDFRT/eHX21NK5l5VbOTf/lpNMGBZMAABMIAA/OAAAOQA/AAAALADXH97JAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "nitrium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAMFBMVEUAAAAdEQxTMiSYZ1NjPS2HWke1gWwpGBHTn4ovGxNMAABMIAA/OAAAOQA/AAAALAD4oVKIAAAAAXRSTlMAQObYZgAAAOFJREFUeNpNkQl2xCAMQ7G80Nnvf9vKMtNGeUngxxaCrLXW3vsmcbCkbRcNs1ChSsIO2rt+qNr7D1W5O4CqL7KgLMDbBmEQeMWxR7c5PHnXWVHIWeleNlaogV4FmdEdOSES8m9bNyQF816DqSzc3vfH8/Ux7xzLkiUVjZKdnC59+XqpgygDiPbSuxFKkxY/VNsnY+XkSgZrL65MKK8C89gCo3Av8orgBIvPHkwj0yMaMYxHk8hu6ajco5Cq2h4J/Fdlh2CcSxVX66O4ekHnhf4POVWDxIbEITrqkHD+2cCRJr+9BgaLVdOXZgAAAABJRU5ErkJggg=="
+    ],
+    "bz": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAlFh5oQFa2fJx7TWakbYtvcT80HyvVl7nP0Z+SlGI0NgTztdc8JDFMAABMIAA/OAAAOQA/AAAALABWmRZYAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "air": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAMFBMVEUAAAAwLiyEgHnf2c+alo7KxLv/+u9DQT3///9MSkZMAABMIAA/OAAAOQA/AAAALACN9vqhAAAAAXRSTlMAQObYZgAAAOFJREFUeNpNkQl2xCAMQ7G80Nnvf9vKMtNGeUngxxaCrLXW3vsmcbCkbRcNs1ChSsIO2rt+qNr7D1W5O4CqL7KgLMDbBmEQeMWxR7c5PHnXWVHIWeleNlaogV4FmdEdOSES8m9bNyQF816DqSzc3vfH8/Ux7xzLkiUVjZKdnC59+XqpgygDiPbSuxFKkxY/VNsnY+XkSgZrL65MKK8C89gCo3Av8orgBIvPHkwj0yMaMYxHk8hu6ajco5Cq2h4J/Fdlh2CcSxVX66O4ekHnhf4POVWDxIbEITrqkHD+2cCRJr+9BgaLVdOXZgAAAABJRU5ErkJggg=="
+    ],
+    "water_vapor": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAASEhI1NjZsbm1AQkFeYF+WdHIZGhqGiIf21NK5l5VbOTekpqUdHh1MAABMIAA/OAAAOQA/AAAALABhGBavAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "tritium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAM1BMVEUAAAAPMQ8siS1g5WA3nzhS0FMAAAB5/3oVRRWX/5gYTxhMAABMIAA/OAAAOQA/AAAALACwGZaXAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkQtyxDAIQ40A4d1+tvc/bQXOtiGTjHkjK8Jea62993NKizW17VaHWYxwJGEX2rseqtr7D1W5O4CqN7JQWUCvHYSDoCcue/Q2h6feuv44yKV0LztWqAO9CmMmd+QJkRh/o8ENqYI51DYKt9fH59f3j3kMSkkqGqV2qpVKsrdXdCeUBKK9AlAjhCLVdAWpGPICK0l3MotoL3NK2F6S0BUMGjeC7cUINVj69mIG6vSIRgrj0SSyt3RUzThoVG2PBP5V2SGIuwqco7h7cc5LY2jKUWm0c6waKDt9BnluqI9aVD2uOzvw1DS/hrkHSWJ35nAAAAAASUVORK5CYII="
+    ],
+    "hypernoblium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAYJT1EZ6aBtPBRebxyouFRUVEhNFWd0/+xsbF0dHQWFha78f8mO2FMAABMIAA/OAAAOQA/AAAALABZOU1HAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "pluoxium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAMFBMVEUAAAAJIDcdW5hJovAla7E9keFhwP8NLU5/3v8PNFhMAABMIAA/OAAAOQA/AAAALABvbUvmAAAAAXRSTlMAQObYZgAAAOFJREFUeNpNkQl2xCAMQ7G80Nnvf9vKMtNGeUngxxaCrLXW3vsmcbCkbRcNs1ChSsIO2rt+qNr7D1W5O4CqL7KgLMDbBmEQeMWxR7c5PHnXWVHIWeleNlaogV4FmdEdOSES8m9bNyQF816DqSzc3vfH8/Ux7xzLkiUVjZKdnC59+XqpgygDiPbSuxFKkxY/VNsnY+XkSgZrL65MKK8C89gCo3Av8orgBIvPHkwj0yMaMYxHk8hu6ajco5Cq2h4J/Fdlh2CcSxVX66O4ekHnhf4POVWDxIbEITrqkHD+2cCRJr+9BgaLVdOXZgAAAABJRU5ErkJggg=="
+    ],
+    "miasma": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAAJAgDZhoks0UIeCIboTqWdHIAMws60l321NK5l5VbOTdY8HsAOw1MAABMIAA/OAAAOQA/AAAALACM2OJOAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "freon": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAYJDlGZZ6EsfBUd7h1n+GdmgAiM1Gg0P/9+i/AvQBiXwC+7v8nOlxMAABMIAA/OAAAOQA/AAAALADpt0ERAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "hydrogen": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAOVBMVEUAAAA4ODicnJzw8PC1tbXh4eH///9dAABPT0+9M1SAABciAABaWlpMAABMIAA/OAAAOQA/AAAALABckMNtAAAAAXRSTlMAQObYZgAAAOtJREFUeNpNkAlyxSAMQ7G8Qeh+/8NWNvltlCEDb4SwPcYYc863FjejNeWhw8Ta2BaTG80ZrTn/UISqAoh4ITFKDFxyEA4CP7vjUdcU6lxxv9hI6VQNOVGIAzUCHcZ0+CnC0fmyBSpwCqLgsZCpfL9/fH79iFqjpCWskPMmj0OuFHtlmeTVaANWWQbsRlhZsLQzF4gca+XVyrXgRHyZ8AisRwbYLnvpLDMeMPivTTdU1cMKQVytiHldYXz12KhdFQ8H/l1eRWw8Xdg1inxmZc+LNbPLdrGPM9bNulvXdUjNNa+qnTO5ScOjPvwC/JUIIalwsmoAAAAASUVORK5CYII="
+    ],
+    "healium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAAJAgDZhoks0UIeCIboTqeAAAAMws60l3+DQDBAABjAABY8HsAOw1MAABMIAA/OAAAOQA/AAAALACLi886AAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "proto_nitrate": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAOVBMVEUAAAAAHwADWAMknyQIaAgbjhsAawAALAA6vDoyyzIAjgAAMABY2lgAMgBMAABMIAA/OAAAOQA/AAC68jPXAAAAAXRSTlMAQObYZgAAAOxJREFUeNpNkAlyxSAMQ7G8YEL3+x+2sslvowwZeCOE7THGmHO+t7gZrSkPHSbWxraY3GjOfKNyzj+UqaoAMl9IjBIDlxyEg8DP7njUNYU6V94vNlI6VVNOFPJAzUSHMR1+inB0vmyBCpyCKHgsZCo/H59f31PUGgUtaYWcN3kccoXYK8skrkYbsMoyYDfCioKlHbFA5FgrrlasBSfiy4RHYD0ywHbZS2eZ8YDBf226oaoeVgjiakXM6wrjq8dG7ap4OPDv8ipi4+nCrlHEMyt6XqyZXbaLfZyxbtbduq5Daq5xVe2cyU0aHvXhF3ttCGcG8b6QAAAAAElFTkSuQmCC"
+    ],
+    "zauker": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAAJQADaAMktSQIeggboxsABQAANAA61DoAZQAAKAAAAABY8lgAOwBMAABMIAA/OAAAOQA/AAAALAAJksPOAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "helium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAlFh5oQFa2fJx7TWakbYsAKp40HyvVl7k1iv4ATcEAAGPztdc8JDFMAABMIAA/OAAAOQA/AAAALACR50fLAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "antinoblium": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAMDAwlJSVUVFQuLi5ISEidmgARERFtbW39+i/AvQBiXwCLi4sTExNMAABMIAA/OAAAOQA/AAAALACUJnfKAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "halon": [
+      18,
+      30,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAeCAMAAAAW0r4eAAAAPFBMVEUAAAAlFh5oQFa2fJx7TWakbYsAKp40HyvVl7k1iv4ATcEAAGPztdc8JDFMAABMIAA/OAAAOQA/AAAALACR50fLAAAAAXRSTlMAQObYZgAAAO5JREFUeNpNkIFyBCEIQyWAora99u7//7UB99rNjjv6JkagtdbGGJ8lblppyE2HiZWxLCYXGiM+qBjjD0WoKoCINxKjxMAlB+Eg8LMrHnlNoc4V14uFlE7VkBOFOFAjUGFMh58iHJUvW6ACpyAKHhOZyvPr8f3zErVCnZawRM6bPDZZXeydZdJXoQ1YZhmwC2H2hKnd+wSRY86+Sn1OOBFfJjwC65EGtsteKsuMBzT+c1MNZfWwRBBXS2KeVxifPRYqV8bDgX+XZxEbdxd2jqLfs3rNizWzy3KxjzPWzbpLax2Sc+0ra+dMLlLwqA6/iuUIc3+K8K0AAAAASUVORK5CYII="
+    ],
+    "item:hyper_crystalium": [
+      19,
+      22,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAWCAMAAAAVQ1dNAAAAMFBMVEUAAABm/+z4+Phs3dD///+Q591v9eWi/+Dr8vEA/6pP/8RU8d/d3d3d5ON398z5+flYbGMlAAAAAXRSTlMAQObYZgAAAKJJREFUeNpV0dEWwiAMA1Ba2rXgNv//b00jKuYJ7sI4QGsryrQtqr0/kA01vVc2VLd031HVe1jmwidLNQmrKkaJjU5+Po6oanoaVp85ihBULa13mOUAiFQ18OsyJwpdCmFHoXwChI0d56wDnkOIc4kFjZiTYljd2jWJphShLfS3SBgPfN3AUO5z27qXwrdN+94fkLYRMMr+qFDH+HuOwt8LvQCB3gYvKsAMXQAAAABJRU5ErkJggg=="
+    ],
+    "item:metal_h": [
+      9,
+      18,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAASCAMAAAC+XgR6AAAAElBMVEUAAABicIpWWXMnJ0eXqL+40ONV3oW1AAAAAXRSTlMAQObYZgAAADdJREFUeNq1zrENADAIA0HDJ/uvHGxmyFdXIGFJOE20G1JRoa6t1Sc4P3RdlL+jneIxkDvYne4BbCoBUUf3AMEAAAAASUVORK5CYII="
+    ],
+    "item:healium_g": [
+      19,
+      22,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAWCAMAAAAVQ1dNAAABzlBMVEUAAAA4ODhAQEBOTk5ERERISEhYWFhhYWFFRUVKSkpJSUlGRkZcXFxaWlpSRERLS0teQ0NuSkqFTU2ER0enSUmtRERRQkJDODjDPT3IPDxbQUFqQkJQOjrRMjL0GhpcQUGOPz+uOTlzNTVgRkZxTEy9OzvzHBx1TU2ERUXGMzP4Dw+lLi6LSEmwQEG4Pj+eR0h3VVWVTk7BOTqVRUXqHyDmISHTLS2LRkauPj7RLzDVMDGNUFCdS0u7OzypPD3SLS2/NDRcV1dcUFDHNTXCPj6+Pj6/PDzGNDTQLy9QTU1STk5dUVHBOTnONzfaKyuoPj+tPDy2ODiOQUFdRkZLR0dZWVlpU1O2Pj7dLi7ZLi+JRESrOzuqOzufPDyAQUFXQkJEQEA+Pj6URkbBPDzlKCi8PD5/RkamPDyOR0dhXV17R0dtRERDQ0N9RUWwRkbiKiuWR0d5Rka4NDSJPj5MQEBYSUlXRETPOTnWOTlkSkphRUXXJyeZOjpRRkaKTU67Q0OpTk5bS0taQ0PILS13PT17S0uaT0+TU1NNSkpVQUG7MjJkQUFHR0dQTk5uU1NPT09+Pj6uNzdURkY/Pz90RESjOztKRUVWVlaEPz9OTU0D8VqwAAAAAXRSTlMAQObYZgAAARxJREFUeNpV0WOTxEAQBuBkuidanW3b1p5t27Zt2/y3l1yy2Vx/mnqqZ7r6HYbRirBKMYYixMXVBGhUQsDNneNQVgOBhydHKXp56wYc7+NLqZ9/AOts482BQabgkNAwzUh4BFgskVHRMbFx8Y6uhMSk5JTUtPSMzCx1rnwxOyc3L7+gsMheTOEP5ZElpVhWXlFZVV1Tq6JsvLmuvqGxqbmlta29g1eMIGJnV3dPb1//wODQ8Air4ejY+MTk1PTM7Jx1Xn2R4MLi0vLK6hqK6xuojbZubm3v7O7tCyJoxJCDw6Pjk9Ozc4GKjmAIXFxeXd/c3t0Lkr7vw6Ptyfb88orSm24AHEjvH59fzkwJCwACfP8Ys1d+4n/wOjvOvygSL7pDyxTYAAAAAElFTkSuQmCC"
+    ],
+    "item:proto_nitrate_g": [
+      19,
+      22,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABMAAAAWCAMAAAAVQ1dNAAACBFBMVEUAAAA4ODhOTk5AQEBERERISEhKSkpYWFhhYWFNeUZSUlJFUUQ6OjpFS0RHTEdPU09VZlNRY045OzlYWlhTZFBScE9LXkdGSUZHV0VIaENBVj5UV1RZW1lYXFhTdE5PhEZLZkdKZkZLdUVJc0E8STpFTURJVkhPU05cY1xdZVxPh0VQnEFOjkJNiEJGVENOfEZQeklWX1VYZlZNX0tQqztSsDxSoUBRqT1ISUhMZ0hNiEFPpzpNjUFVl0lYdFRRxDFSyC9TvjZOikRHfT1PtjNSwzFNtDJT1ilU2yZUvjlETkNGkzVTzC9V2ShU3CVV3SVdXV1Qj0RTxDRTzi9U0yxTzS9RuzZQnj9HdEBFR0VNTk1VVVVRck1Trz9VyDRVzy9V0i5TyzBTxDNRrDtNjUBGZ0BFWkJIV0ZRiUdVk0pVskBV1yxV1StW1yxVxzZVtz5UrkFSnENKeUNNWUxIWkZMbUhXhU9WyjZWzzNXyzdWzTRUwjhKfEFMXUpQjURGS0VIWUZLaEdYpkdXwzpVsj9QkENRqDxRszpNlD1OVk1KX0c9Pz1BQkFFSkRWi0tWrURVqkNQjkVFZkBPozxMkD5Lb0ZCRUJQXk1XmUpYnkpVik1IUUdASj5FW0JMjUBHXERGSEVUdU9WjE1UgU1PZk0+Pj5ERURSZVBSXlBXXlZNUk1GSUUud0MyAAAAAXRSTlMAQObYZgAAASZJREFUeNpjYIACZkYQYEACzMzMTHz8LMiiQBEmFgFBFiYWIWQhYRFRMXEJSSm4mLQMh6ycvIKikrIKVEhVTV2DXVNLm1NHF2Ycs56+gaGRsYmpmbkFI8wwSytrG1s7ewdHJ1aIvSDzuZxdXN3cPTxZWZnAgkAhdi4vbx9fP39WJiaIIFCMI4CdKTAoOCQ0LDwiMgokxszCwhIdExsXn5CYlJySmsYIEUzPyMzKzsnNyy8oLCqGmMhcUlpWXlFZVV1TW8dZD7Gau6Gxqbmlta29g62zqxvixJ7evv4JE3kmTZ4ylQUWMNOmz5g5azbPnLnz5jPBPLdg4aLFS5ayLOMGhhVMjHf5ipWr2NjYeJkQYcq8mgkYpECIHPagmGBiQYsOiDCMDQAEzDq9aES9PAAAAABJRU5ErkJggg=="
+    ],
+    "item:hot_ice": [
+      15,
+      15,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAMAAAAMCGV4AAAADFBMVEUAAAAAZswAZv//le2Msjs+AAAAAXRSTlMAQObYZgAAAFVJREFUeNpdToENACAIEvj/5yCruVxNUQGrEpJqhADow+CHR4Mb8lBAMWENr2SSiv6eBJtOOyYHU3lpe6dM9KKOonJbU54jWzLzi9vxnbO9x/2Wv+UCcRkA+2HjmW4AAAAASUVORK5CYII="
+    ],
+    "item:ammonia_crystal": [
+      12,
+      11,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAALCAMAAAB8rpxtAAAADFBMVEUAAAD////M//+Z///2dPk5AAAAAXRSTlMAQObYZgAAADlJREFUeNpNjVkWADAMAZH737klXeKLZyIAQOKJFIcfQSpekqraXbILRTs5RL5kY8pkY0bO2vj67QIj9gCJRNJamQAAAABJRU5ErkJggg=="
+    ],
+    "item:crystal_shard": [
+      16,
+      26,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAaCAMAAACJtiw1AAAAIVBMVEUAAABBQEQaGRvuyTTTnSBubW/y8nomJSlXVlnz8/O1hBUHSGsWAAAAAXRSTlMAQObYZgAAAI1JREFUeNptjwEOxSAIQ4Wi+3D/A/+izo1kjZn2WZC1dgRYewtjVAJ6q/4kgFXhOwEfoHe/u/IMI+V3JFFNkgUwJ1ERw+ByC2aCgDcGZIDPaALuM8A9dCWmZ8uQBGom7KISoRMUEfSij0TT6yVtc9RH62+13Ke/G+wKeUD2JOi/rb7A8SQLlLlanexjjj8elQT8/N82LAAAAABJRU5ErkJggg=="
+    ],
+    "item:n2o_crystal": [
+      12,
+      11,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAALCAMAAAB8rpxtAAAADFBMVEUAAAD////M//+Z///2dPk5AAAAAXRSTlMAQObYZgAAADlJREFUeNpNjVkWADAMAZH737klXeKLZyIAQOKJFIcfQSpekqraXbILRTs5RL5kY8pkY0bO2vj67QIj9gCJRNJamQAAAABJRU5ErkJggg=="
+    ],
+    "item:diamond": [
+      9,
+      9,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAkAAAAJCAMAAADXT/YiAAAAG1BMVEUAAACrudjJ2PJ0eKnV5PaOlsJKR2b6/f9jYI3JmmmnAAAAAXRSTlMAQObYZgAAADRJREFUeNotysENACAMAkCgrbr/xBIUPpcAAJIzcLh3d5tsV9R4C72X5GPVQhiED8DRBxBcIW8AqzELb5sAAAAASUVORK5CYII="
+    ],
+    "item:plasma_sheet": [
+      26,
+      17,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABoAAAARCAMAAAD0U0w/AAAAGFBMVEUAAAC6NpKpEWljAjLcaMTyk+o0Ahbs2ezlRv5LAAAAAXRSTlMAQObYZgAAAINJREFUeNp1kdsSABEMQyVp6///eFvWzs7Ag9tJomhtb2i3BueF0PsZodEAHi0UjijDwETa0ypMJyJNxNg8ikQROfAzplyK7BhBmRn9vfbIQdFIUeQc3YmJYBxFw6xMEGf5VW2a3CupFP2NI6d6ZGZordZJSz12jXXc/xHWgqbrh/wND3jQAgcmz29aAAAAAElFTkSuQmCC"
+    ],
+    "item:crystal_cell": [
+      14,
+      17,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAARCAMAAADaFm2tAAAAFVBMVEUAAADHTbNvLYTqz9XTibObOq1JHlcEe4zkAAAAAXRSTlMAQObYZgAAAFJJREFUeNpdzVEOwDAIAtAidvc/8hDbrSlfPg1xDAcxjoCnkcRvSdwuJeayRcy2Vd32tDJVBsVgVfUKfIoRPiVDLJuwPmZT9jFbN5e3bmqheHgBvsYBnfySavwAAAAASUVORK5CYII="
+    ],
+    "item:zaukerite": [
+      15,
+      15,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA8AAAAPCAMAAAAMCGV4AAAADFBMVEUAAAAAAAApKSkREREgLAQMAAAAAXRSTlMAQObYZgAAAEJJREFUeNp9zksCACAEBFDG/e+cTzE22b0JEYkCIFQwMyyrchDmIN0BihEgdemBt6BVIz/XAqPX+S2WkVvv/HX/6ABu9AD20EJycQAAAABJRU5ErkJggg=="
+    ],
+    "item:fuel_basic": [
+      20,
+      19,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAATCAMAAACnUt2HAAAAG1BMVEUAAAB7AwNNSkq5ExPGJCRnY2JmAAB/eXiWkY4DMEqQAAAAAXRSTlMAQObYZgAAAGlJREFUeNpt0OESgCAIA2DZWPX+T5xpGGr8/I7B3UoZA5RtcJ2b4gQEzaa6BvesQjOzpHLHY+SnctKbVaU+O14zI5LVX481ROxlk3nPgogwDtm4h25dG0Y262Shs3XlYq9yba7qT8fIdgPXZgJRoKTNswAAAABJRU5ErkJggg=="
+    ],
+    "item:fuel_advanced": [
+      20,
+      19,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAATCAMAAACnUt2HAAAAG1BMVEUAAAADY3tKTE0TmLkkpcZiZWcAUWZ4fH+OkpYLX8dTAAAAAXRSTlMAQObYZgAAAGlJREFUeNpt0OESgCAIA2DZWPX+T5xpGGr8/I7B3UoZA5RtcJ2b4gQEzaa6BvesQjOzpHLHY+SnctKbVaU+O14zI5LVX481ROxlk3nPgogwDtm4h25dG0Y262Shs3XlYq9yba7qT8fIdgPXZgJRoKTNswAAAABJRU5ErkJggg=="
+    ],
+    "item:fuel_exotic": [
+      20,
+      19,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAATCAMAAACnUt2HAAAAG1BMVEUAAABBA3tMSk1pE7l4JMZmYmc1AGZ9eH+VjpYELM+jAAAAAXRSTlMAQObYZgAAAGlJREFUeNpt0OESgCAIA2DZWPX+T5xpGGr8/I7B3UoZA5RtcJ2b4gQEzaa6BvesQjOzpHLHY+SnctKbVaU+O14zI5LVX481ROxlk3nPgogwDtm4h25dG0Y262Shs3XlYq9yba7qT8fIdgPXZgJRoKTNswAAAABJRU5ErkJggg=="
+    ],
+    "item:crystal_foam": [
+      13,
+      13,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA0AAAANCAMAAABFNRROAAAADFBMVEUAAACvgwL/4U3rtAT+orwcAAAAAXRSTlMAQObYZgAAAENJREFUeNpVjgEOACAIAkH//+dgYq22HGenCwBIvMNq/sRrsIyqvKTbQbsdUpDoOksU9JAxOcX1vI1Lk3txeqF8iO4eP6IAvzLDxKIAAAAASUVORK5CYII="
+    ],
+    "item:crystallized_nitrium": [
+      14,
+      13,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAANCAMAAACuAq9NAAAAElBMVEUAAAD////emF3NbhzNgkSudUTKA5ZKAAAAAXRSTlMAQObYZgAAAERJREFUeNpljkkOgDAMA+vt/18moQga4dskI8tr/QNMIk7SQCr4fNAm8VxKjdi5uVzbSRu7N1G17b7+qkW8zWPHHHXmAjtdAKbh80ByAAAAAElFTkSuQmCC"
+    ]
+  }
+};
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const form = $('#form');
-const TANKS = 7;
+/** Tiles of every gas tank, on MetaStation and DeltaStation alike. */
+const TANKS = 9;
 const tankStock = () =>
   Object.fromEntries(
     Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * TANKS]),
@@ -4038,6 +4436,16 @@ const nameOf = (gas) =>
   gas.startsWith('item:') ? recipeOf(gas).name : gasName(gas);
 const colour = (gas) => `--gas:${DATA.gases[gas]?.color ?? 'var(--yellow)'}`;
 const dot = (gas) => `<span class="dot" style="${colour(gas)}"></span>`;
+/** A picture from the game, in whole pixels so that it stays sharp. */
+function sprite(id, scale = 1) {
+  const [width, height, source] = ART.sprites[id];
+  return `<img class="sprite" src="${source}" width="${width * scale}" height="${height * scale}" alt="">`;
+}
+/** The same in a drawing, centered. */
+function spriteIn(id, x, y) {
+  const [width, height, source] = ART.sprites[id];
+  return `<image class="sprite" href="${source}" x="${x - width / 2}" y="${y - height / 2}" width="${width}" height="${height}"/>`;
+}
 const list = (items) =>
   items.length < 2
     ? items.join('')
@@ -4055,6 +4463,19 @@ function titleOf(column) {
     `HFR, güç seviyesi ${column.params.level}`,
     `HFR, power level ${column.params.level}`,
   );
+}
+
+/** The machine that a stage needs, by the name of its picture. */
+function machineOf(column, env) {
+  if (column.whole) return 'crystallizer';
+  const method = METHODS[column.id];
+  if (!method) return 'hfr';
+  if (method.electrolyzer) return 'electrolyzer';
+  if (method.supermatter) return 'supermatter';
+  if (method.flow || method.free) return 'fire';
+  const beyond = beyondThermomachine(column.temperature, env);
+  if (beyond) return beyond === 'cold' ? 'exchanger' : 'fire';
+  return column.temperature > D.T20C ? 'heater' : 'freezer';
 }
 
 // --- State ----------------------------------------------------------------------------------------
@@ -4313,10 +4734,10 @@ function changed() {
 
 // --- Pipes ----------------------------------------------------------------------------------------
 
-const VESSEL = 176;
+const VESSEL = 212;
 const PORT = 34;
 const LABEL = 122;
-const STORE = 132;
+const STORE = 140;
 const pipeWidth = (moles, most) => 4 + 11 * Math.sqrt(moles / most);
 
 /** What a stage takes and gives in all, and what it only borrows. */
@@ -4551,7 +4972,7 @@ const drawPipe = (link, d, id, tag) => ({
 const tagOf = (link, x, y) =>
   `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? L('katalizör', 'catalyst') : number(link.moles)}</text>`;
 
-function drawPipes(made) {
+function drawPipes(made, env) {
   const graph = graphOf(made);
   const { nodes, pieces, returns, width, height } = arrangeGraph(graph);
   const { links } = graph;
@@ -4595,9 +5016,9 @@ function drawPipes(made) {
     if (node.kind === 'store')
       return `<g class="node" data-near="${near}" style="${colour(node.gas)}">
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>
-        <rect class="band" x="${x + 10}" y="${y + h / 2 - 15}" width="9" height="30" rx="3"/>
-        <text class="name" x="${x + 28}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
-        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? L('stoktan', 'from stock') : L('başlangıç', 'to start')} ${number(node.moles)}</text>
+        ${spriteIn(node.gas, x + 19, y + h / 2)}
+        <text class="name" x="${x + 36}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
+        <text class="detail" x="${x + 36}" y="${y + h / 2 + 14}">${node.raw ? L('stoktan', 'from stock') : L('başlangıç', 'to start')} ${number(node.moles)}</text>
       </g>`;
     if (node.kind === 'goal') {
       const wanted = Object.entries(made.demand);
@@ -4613,8 +5034,9 @@ function drawPipes(made) {
             ];
       return `<g class="node goal" data-near="${near}">
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
-        <text class="name" x="${x + 14}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
-        <text class="detail" x="${x + 14}" y="${y + h / 2 + 15}">${lines[1]}</text>
+        ${wanted.length === 1 ? spriteIn(wanted[0][0], x + 26, y + h / 2) : ''}
+        <text class="name" x="${x + (wanted.length === 1 ? 48 : 14)}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
+        <text class="detail" x="${x + (wanted.length === 1 ? 48 : 14)}" y="${y + h / 2 + 15}">${lines[1]}</text>
       </g>`;
     }
     const { step, index } = node;
@@ -4626,9 +5048,10 @@ function drawPipes(made) {
     const top = y + h / 2 - (words.length ? 18 : 9);
     return `<a href="#step-${index + 1}" data-step="${index + 1}"><g class="node" data-near="${near}">
       <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
-      <text class="name" x="${x + 12}" y="${top + 4}">${index + 1}. ${html(first)}</text>
-      ${words.length ? `<text class="name" x="${x + 12}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
-      <text class="detail" x="${x + 12}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
+      ${spriteIn(machineOf(step.column, env), x + 24, y + h / 2)}
+      <text class="name" x="${x + 48}" y="${top + 4}">${index + 1}. ${html(first)}</text>
+      ${words.length ? `<text class="name" x="${x + 48}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
+      <text class="detail" x="${x + 48}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
     </g></a>`;
   });
   return `<div class="pipes scroll" tabindex="0" role="group" aria-label="${L('Akış şeması', 'Flow diagram')}">
@@ -4787,6 +5210,84 @@ function watchChart(figure, { points, gases }) {
   svg.addEventListener('pointerleave', hide);
 }
 
+// --- Station --------------------------------------------------------------------------------------
+
+const STATIONS = { meta: 'MetaStation', delta: 'DeltaStation' };
+/** Size of the names on the map: the map of DeltaStation is shown smaller. */
+const LETTERS = { meta: 20, delta: 26 };
+const TILE = 32;
+let station = 'meta';
+let close = false;
+
+/** Where a stage can be done, by the name of the place on the map. */
+function placeOf(column, env) {
+  const machine = machineOf(column, env);
+  if (machine === 'heater' || machine === 'freezer') return 'heat';
+  // Others only take the heat of a fire, they are not done inside of it.
+  const burns = METHODS[column.id]?.flow || METHODS[column.id]?.free;
+  return machine === 'fire' && burns ? 'burn' : machine;
+}
+
+function stationSection(made, env) {
+  const { width, height, places } = ART.maps[station];
+  const size = LETTERS[station];
+  const marks = [];
+  for (const gas in made.raw) {
+    if (made.raw[gas] <= 0.005 || !places[gas]) continue;
+    const [x, y, w, h] = places[gas][0].map((n) => n * TILE);
+    const middle = x + w / 2;
+    marks.push(`<g><rect class="tank" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+      <text x="${middle}" y="${y + h - size * 1.5}" font-size="${size}">${html(gasName(gas))}</text>
+      <text x="${middle}" y="${y + h - size * 0.4}" font-size="${size}">${number(made.raw[gas])} mol</text></g>`);
+  }
+  const here = {};
+  const absent = [];
+  made.steps.forEach((step, i) => {
+    const place = placeOf(step.column, env);
+    if (places[place]) here[place] = [...(here[place] ?? []), i];
+    else absent.push(i);
+  });
+  for (const place in here) {
+    const boxes = places[place].map((box) => box.map((n) => n * TILE));
+    for (const [x, y, w, h] of boxes)
+      marks.push(
+        `<rect class="spot" x="${x - 4}" y="${y - 4}" width="${w + 8}" height="${h + 8}" rx="4"/>`,
+      );
+    const [x, y, w] = boxes[0];
+    const r = size * 0.85;
+    here[place].forEach((i, n) => {
+      const cx = x + w + 8 + r + n * (2 * r + 4);
+      marks.push(`<a href="#step-${i + 1}" data-step="${i + 1}"><title>${html(titleOf(made.steps[i].column))}</title>
+        <circle cx="${cx}" cy="${y + r - 4}" r="${r}"/><text class="count" x="${cx}" y="${y + r - 4 + size * 0.36}" font-size="${size}">${i + 1}</text></a>`);
+    });
+  }
+  if (!marks.length) return '';
+  const name = STATIONS[station];
+  const away = absent.map(
+    (i) => `${i + 1}. ${html(titleOf(made.steps[i].column))}`,
+  );
+  const button = (id) =>
+    `<button type="button" data-station="${id}" aria-pressed="${id === station}">${STATIONS[id]}</button>`;
+  return `<section class="station"><h3>${L('İstasyonda nerede?', 'Where on the station?')}</h3>
+    <div class="plans">${Object.keys(STATIONS).map(button).join('')}
+      <button type="button" id="zoom" aria-pressed="${close}">${L('Yakından bak', 'Look closer')}</button></div>
+    <div class="map ${station}${close ? ' close' : ''}" tabindex="0" role="group" aria-label="${L(`${name} atmos bölümü`, `Atmospherics on ${name}`)}">
+      <svg viewBox="0 0 ${width * TILE} ${height * TILE}" style="--width:${width * TILE}px">
+        <image href="img/${station}.png" width="${width * TILE}" height="${height * TILE}"/>${marks.join('')}
+      </svg>
+    </div>
+    <p class="hint">${L('Mavi kutular gaz alacağın tanklar, sarı numaralar aşamaların yapılabileceği yerlerdir. Numaraya basınca tarifine gider.', 'Blue boxes are the tanks to take gas from, yellow numbers are places where a stage can be done. A number leads to its recipe.')}${
+      away.length
+        ? ` ${L(`Haritada hazır yeri olmayanlar: ${away.join(', ')}.`, `Without a ready place on this map: ${away.join(', ')}.`)}`
+        : ''
+    }</p></section>`;
+}
+
+/** The pictures are next to the page. Without them there is nothing to show. */
+function watchMap(section) {
+  $('image', section).addEventListener('error', () => section.remove());
+}
+
 // --- Stages ---------------------------------------------------------------------------------------
 
 const facts = (rows) =>
@@ -4804,7 +5305,7 @@ function gasTable(head, rows) {
     <tbody>${rows
       .map(
         ([gas, ...cells]) =>
-          `<tr><td>${dot(gas)}${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+          `<tr><td><span class="item">${sprite(gas)}</span>${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
       )
       .join('')}</tbody></table></div>`;
 }
@@ -5115,6 +5616,16 @@ function stageBody(step, env, chart, id) {
 
 // --- Result ---------------------------------------------------------------------------------------
 
+/** What the target looks like in the game. */
+function pictures(target) {
+  if (target.type === 'crystal') return sprite(`item:${target.recipe}`, 2);
+  if (target.type === 'gas') return sprite(target.gas, 2);
+  return Object.keys(target.parts)
+    .filter((gas) => target.parts[gas] > 0)
+    .map((gas) => sprite(gas, 2))
+    .join('');
+}
+
 function headline(target) {
   if (target.type === 'gas')
     return `${number(target.moles)} mol ${html(gasName(target.gas))}`;
@@ -5301,7 +5812,7 @@ function render() {
   const { target, env, stock } = request;
   const box = $('#result');
   if (result.failed) {
-    box.innerHTML = `<h2>${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
+    box.innerHTML = `<h2>${pictures(target)}${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
     return;
   }
   const plans = [result.main, ...result.alternatives];
@@ -5325,10 +5836,11 @@ function render() {
       <small>${duration(item.seconds)}, ${L(`stokun ${percent(item.rawShare)} kadarı`, `${percent(item.rawShare)} of the stock`)}</small>
     </button>`;
   box.innerHTML = `
-    <h2>${headline(target)}</h2>
+    <h2>${pictures(target)}${headline(target)}</h2>
     <p class="lead">${lead}</p>
     ${plans.length > 1 ? `<div class="plans">${plans.map(button).join('')}</div>` : ''}
-    ${made.steps.length ? drawPipes(made) : ''}
+    ${made.steps.length ? drawPipes(made, env) : ''}
+    ${stationSection(made, env)}
     ${target.type === 'mix' ? mixSection(target) : ''}
     ${rawSection(made, stock)}
     ${starterSection(made, env)}
@@ -5337,7 +5849,7 @@ function render() {
         ? `<h3>${L('Aşamalar', 'Stages')}</h3><ol class="steps">${made.steps
             .map(
               (step, i) => `<li class="step" id="step-${i + 1}">
-          <div class="number">${i + 1}</div>
+          <div class="number">${i + 1}${sprite(machineOf(step.column, env), 2)}</div>
           <div class="body"><header><h4>${html(titleOf(step.column))}</h4><p class="gives">${givesText(step)}</p></header>
           ${stageBody(step, env, charts[i], i)}</div></li>`,
             )
@@ -5346,6 +5858,8 @@ function render() {
       <p class="lead">${L(`Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.`, `The times are for reactions and heating. Stages run one after another, and every batch adds ${TURNAROUND_SECONDS} s for filling and emptying. Laying pipes and pump speed are not included. Gas is taken to be spread evenly over the tiles, and what is left of a batch to be filtered out and used again. Raw gas is compared by its share of the stock and not by moles, so rare gas counts as more expensive.`)}</p>`
         : ''
     }`;
+  const map = $('.station', box);
+  if (map) watchMap(map);
   const pipes = $('.pipes', box);
   if (pipes) watchPipes(pipes);
   for (const figure of box.querySelectorAll('[data-chart]'))
@@ -5359,7 +5873,20 @@ form.elements.recipe.innerHTML = Object.entries(DATA.recipes)
   .map(([id, { name }]) => `<option value="${id}">${html(name)}</option>`)
   .join('');
 
-const LANGUAGE = 'gas-designer.lang';
+// Pages from the disk may not have a storage. Choices are only for one visit then.
+function remember(name, value) {
+  try {
+    localStorage.setItem(`gas-designer.${name}`, value);
+  } catch {}
+}
+function recall(name) {
+  try {
+    return localStorage.getItem(`gas-designer.${name}`);
+  } catch {
+    return null;
+  }
+}
+
 /** Shows everything in a language. */
 function speak(to) {
   lang = to;
@@ -5375,12 +5902,8 @@ function speak(to) {
 
 /** What the visitor chose before, or else the first language of the browser. */
 function firstLanguage() {
-  try {
-    const chosen = localStorage.getItem(LANGUAGE);
-    if (chosen === 'tr' || chosen === 'en') return chosen;
-  } catch {
-    // Pages from the disk may not have a storage.
-  }
+  const chosen = recall('lang');
+  if (chosen === 'tr' || chosen === 'en') return chosen;
   return navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
 }
 
@@ -5388,11 +5911,7 @@ $('#lang').addEventListener('click', ({ target }) => {
   const to = target.dataset.lang;
   if (!to || to === lang) return;
   speak(to);
-  try {
-    localStorage.setItem(LANGUAGE, to);
-  } catch {
-    // Then it is only for this visit.
-  }
+  remember('lang', to);
   fillRows();
   if (shown) render();
 });
@@ -5413,7 +5932,17 @@ form.addEventListener('click', ({ target }) => {
 $('#result').addEventListener('click', (event) => {
   const choice = event.target.closest('[data-plan]');
   const step = event.target.closest('[data-step]');
-  if (choice) {
+  const place = event.target.closest('[data-station]');
+  if (place) {
+    station = place.dataset.station;
+    remember('station', station);
+    render();
+    $(`[data-station="${station}"]`).focus();
+  } else if (event.target.closest('#zoom')) {
+    close = !close;
+    render();
+    $('#zoom').focus();
+  } else if (choice) {
     shown.choice = Number(choice.dataset.plan);
     render();
     $(`[data-plan="${shown.choice}"]`).focus();
@@ -5433,6 +5962,7 @@ addEventListener('hashchange', () => {
   calculate();
 });
 speak(firstLanguage());
+if (Object.hasOwn(STATIONS, recall('station'))) station = recall('station');
 readHash();
 fillForm();
 calculate();
