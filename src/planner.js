@@ -365,7 +365,7 @@ function assess({ demand, stock, env, limit = stock }, chosen) {
 
 /** Methods that are the same thing to a player: one title, or one reactor setup. */
 const family = (id) =>
-  METHODS[id]?.title ?? id.split(':').slice(0, 3).join(':');
+  METHODS[id]?.title[1] ?? id.split(':').slice(0, 3).join(':');
 const families = (result) =>
   new Set(result.stages.map(({ column }) => family(column.id)));
 

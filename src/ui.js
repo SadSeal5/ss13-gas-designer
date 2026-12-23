@@ -20,28 +20,32 @@ const tankStock = () =>
 
 // --- Text -----------------------------------------------------------------------------------------
 
+let lang = 'en';
+/** The text of the chosen language. */
+const L = (tr, en) => (lang === 'tr' ? tr : en);
 const html = (text) =>
   String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const format = (value, digits) =>
-  value.toLocaleString('tr-TR', { maximumFractionDigits: digits });
+  value.toLocaleString(L('tr-TR', 'en-US'), { maximumFractionDigits: digits });
 const number = (value) => {
   const size = Math.abs(value);
-  if (size > 0 && size < 0.005) return '<0,01';
+  if (size > 0 && size < 0.005) return L('<0,01', '<0.01');
   return format(value, size >= 100 ? 0 : size >= 10 ? 1 : 2);
 };
 const kelvin = (value) =>
   value >= 1000 ? `${format(value, 0)} K` : `${format(value, 1)} K`;
 function duration(seconds) {
   const s = Math.max(1, Math.round(seconds));
-  if (s < 60) return `${s} sn`;
+  if (s < 60) return `${s} ${L('sn', 's')}`;
   if (s < 3600)
-    return `${Math.floor(s / 60)} dk${s % 60 && s < 1200 ? ` ${s % 60} sn` : ''}`;
+    return `${Math.floor(s / 60)} ${L('dk', 'min')}${s % 60 && s < 1200 ? ` ${s % 60} ${L('sn', 's')}` : ''}`;
   const minutes = Math.round(s / 60);
-  return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk`;
+  return `${Math.floor(minutes / 60)} ${L('sa', 'h')} ${minutes % 60} ${L('dk', 'min')}`;
 }
 function percent(share) {
   const value = share * 100;
-  return value > 0 && value < 0.01 ? '<%0,01' : `%${format(value, 2)}`;
+  if (value > 0 && value < 0.01) return L('<%0,01', '<0.01%');
+  return L(`%${format(value, 2)}`, `${format(value, 2)}%`);
 }
 const gasName = (gas) => DATA.gases[gas].name;
 const recipeOf = (id) => DATA.recipes[id.slice('item:'.length)];
@@ -52,12 +56,20 @@ const dot = (gas) => `<span class="dot" style="${colour(gas)}"></span>`;
 const list = (items) =>
   items.length < 2
     ? items.join('')
-    : `${items.slice(0, -1).join(', ')} ve ${items.at(-1)}`;
+    : `${items.slice(0, -1).join(', ')} ${L('ve', 'and')} ${items.at(-1)}`;
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const tilesOf = (n) => L(`${n} karo`, count(n, 'tile', 'tiles'));
+/** Moles of a gas, or pieces of an item. */
+const unitOf = (gas) => (gas.startsWith('item:') ? L('adet', 'pcs of') : 'mol');
 
 function titleOf(column) {
-  if (METHODS[column.id]) return METHODS[column.id].title;
-  if (column.id.startsWith('item:')) return `Kristalizör: ${nameOf(column.id)}`;
-  return `HFR, güç seviyesi ${column.params.level}`;
+  if (METHODS[column.id]) return L(...METHODS[column.id].title);
+  if (column.id.startsWith('item:'))
+    return `${L('Kristalizör', 'Crystallizer')}: ${nameOf(column.id)}`;
+  return L(
+    `HFR, güç seviyesi ${column.params.level}`,
+    `HFR, power level ${column.params.level}`,
+  );
 }
 
 // --- State ----------------------------------------------------------------------------------------
@@ -164,9 +176,9 @@ const amountRows = (amounts, unit) =>
   Object.entries(amounts)
     .map(
       ([gas, n]) => `<div class="row">
-        <select aria-label="Gaz">${gasOptions(gas)}</select>
+        <select aria-label="${L('Gaz', 'Gas')}">${gasOptions(gas)}</select>
         <input type="number" min="0" step="any" value="${n}" aria-label="${html(gasName(gas))} ${unit}">
-        <button type="button" data-remove aria-label="${html(gasName(gas))} satırını sil">Sil</button>
+        <button type="button" data-remove aria-label="${L(`${html(gasName(gas))} satırını sil`, `Remove ${html(gasName(gas))}`)}">${L('Sil', 'Remove')}</button>
       </div>`,
     )
     .join('');
@@ -194,7 +206,7 @@ function fillForm() {
 }
 
 function fillRows() {
-  $('#parts').innerHTML = amountRows(state.parts, 'yüzdesi');
+  $('#parts').innerHTML = amountRows(state.parts, L('yüzdesi', 'percent'));
   $('#stock').innerHTML = amountRows(state.stock, 'mol');
 }
 
@@ -245,6 +257,13 @@ let worker = null;
 let busy = false;
 let timer = 0;
 
+/** Tells what is going on. It stays right when the language changes. */
+let doing = ['', ''];
+function say(tr = '', en = '') {
+  doing = [tr, en];
+  $('#status').textContent = L(tr, en);
+}
+
 function startWorker() {
   const source = `${$('#engine').textContent}
     onmessage = ({ data }) => {
@@ -261,10 +280,10 @@ function receive(request, { result, error }) {
   busy = false;
   $('#result').classList.remove('stale');
   if (error) {
-    $('#status').textContent = `Hesap yarıda kaldı: ${error}`;
+    say(`Hesap yarıda kaldı: ${error}`, `The calculation failed: ${error}`);
     return;
   }
-  $('#status').textContent = '';
+  say();
   shown = { request, result, choice: 0 };
   render();
 }
@@ -277,10 +296,10 @@ function calculate() {
     env: environment(),
   };
   if (state.type === 'mix' && !Object.values(state.parts).some((n) => n > 0)) {
-    $('#status').textContent = 'Karışıma en az bir gaz ekle.';
+    say('Karışıma en az bir gaz ekle.', 'Add at least one gas to the mix.');
     return;
   }
-  $('#status').textContent = 'Hesaplanıyor…';
+  say('Hesaplanıyor…', 'Calculating…');
   $('#result').classList.add('stale');
   // An answer to an old question is not needed anymore.
   if (busy) {
@@ -545,7 +564,7 @@ const drawPipe = (link, d, id, tag) => ({
 });
 
 const tagOf = (link, x, y) =>
-  `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? 'katalizör' : number(link.moles)}</text>`;
+  `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? L('katalizör', 'catalyst') : number(link.moles)}</text>`;
 
 function drawPipes(made) {
   const graph = graphOf(made);
@@ -593,7 +612,7 @@ function drawPipes(made) {
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>
         <rect class="band" x="${x + 10}" y="${y + h / 2 - 15}" width="9" height="30" rx="3"/>
         <text class="name" x="${x + 28}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
-        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? 'stoktan' : 'başlangıç'} ${number(node.moles)}</text>
+        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? L('stoktan', 'from stock') : L('başlangıç', 'to start')} ${number(node.moles)}</text>
       </g>`;
     if (node.kind === 'goal') {
       const wanted = Object.entries(made.demand);
@@ -601,9 +620,12 @@ function drawPipes(made) {
         wanted.length === 1
           ? [
               nameOf(wanted[0][0]),
-              `${number(wanted[0][1])} ${wanted[0][0].startsWith('item:') ? 'adet' : 'mol'}`,
+              `${number(wanted[0][1])} ${wanted[0][0].startsWith('item:') ? L('adet', 'pcs') : 'mol'}`,
             ]
-          : ['Karışım', `${number(wanted.reduce((a, [, n]) => a + n, 0))} mol`];
+          : [
+              L('Karışım', 'Mix'),
+              `${number(wanted.reduce((a, [, n]) => a + n, 0))} mol`,
+            ];
       return `<g class="node goal" data-near="${near}">
         <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
         <text class="name" x="${x + 14}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
@@ -624,7 +646,7 @@ function drawPipes(made) {
       <text class="detail" x="${x + 12}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
     </g></a>`;
   });
-  return `<div class="pipes scroll" tabindex="0" role="group" aria-label="Akış şeması">
+  return `<div class="pipes scroll" tabindex="0" role="group" aria-label="${L('Akış şeması', 'Flow diagram')}">
     <svg style="width:100%;min-width:${Math.round(width * 0.8)}px;max-width:${width + 8}px" viewBox="-4 -14 ${width + 8} ${height + 24}">
       ${paths.map((p) => p.pipe).join('')}${paths.map((p) => p.tag).join('')}${vessels.join('')}
     </svg>
@@ -711,7 +733,7 @@ function drawChart({ points, gases }, id) {
   const every = niceStep(end, 4);
   for (let t = 0; t <= end * 1.001; t += every)
     grid.push(
-      `<text x="${x(t)}" y="${height - 8}" text-anchor="middle">${format(t, 1)} sn</text>`,
+      `<text x="${x(t)}" y="${height - 8}" text-anchor="middle">${format(t, 1)} ${L('sn', 's')}</text>`,
     );
   const thin = Math.max(1, Math.floor(points.length / 200));
   const lines = gases.map((gas) => {
@@ -738,8 +760,8 @@ function drawChart({ points, gases }, id) {
       `<text class="end" x="${width - right + 8}" y="${at}">${html(gasName(gas))}</text>`,
   );
   return `<figure class="chart" data-chart="${id}">
-    <figcaption>Bir karodaki mol, parti boyunca</figcaption>
-    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${html(list(gases.map(gasName)))} miktarının zamanla değişimi">
+    <figcaption>${L('Bir karodaki mol, parti boyunca', 'Moles on one tile during a batch')}</figcaption>
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${L(`${html(list(gases.map(gasName)))} miktarının zamanla değişimi`, `Amount of ${html(list(gases.map(gasName)))} over time`)}">
       ${grid.join('')}${lines.join('')}${names.join('')}
       <line class="cursor" y1="${top}" y2="${height - bottom}" visibility="hidden"/>
     </svg>
@@ -766,7 +788,7 @@ function watchChart(figure, { points, gases }) {
     cursor.setAttribute('x1', x);
     cursor.setAttribute('x2', x);
     cursor.setAttribute('visibility', 'visible');
-    tip.innerHTML = `${format(point.t, 1)} sn<br>${gases
+    tip.innerHTML = `${format(point.t, 1)} ${L('sn', 's')}<br>${gases
       .map(
         (gas) =>
           `${dot(gas)}${html(gasName(gas))} ${number(point.moles[gas] ?? 0)}`,
@@ -806,31 +828,57 @@ function gasTable(head, rows) {
 function heatingOf(step, env) {
   const { column } = step;
   const energy = Math.abs(step.heat);
+  const amount =
+    energy >= 1e6 ? `${number(energy / 1e6)} MJ` : `${number(energy / 1e3)} kJ`;
   const beyond = beyondThermomachine(column.temperature, env);
   if (!beyond)
     return {
-      how: `Termomakineyi ${kelvin(column.temperature)} değerine ayarla`,
+      how: L(
+        `Termomakineyi ${kelvin(column.temperature)} değerine ayarla`,
+        `Set the thermomachine to ${kelvin(column.temperature)}`,
+      ),
       warn: step.heatLimited
         ? warning(
-            'Isı sınırlıyor.',
-            `Bu aşamada ${energy >= 1e6 ? `${number(energy / 1e6)} MJ` : `${number(energy / 1e3)} kJ`} ısı taşınacak. Süreyi tepkime değil ${env.machines} termomakine belirliyor, daha çok makine ya da daha iyi parça hızlandırır.`,
+            L('Isı sınırlıyor.', 'Heat is the limit.'),
+            L(
+              `Bu aşamada ${amount} ısı taşınacak. Süreyi tepkime değil ${env.machines} termomakine belirliyor, daha çok makine ya da daha iyi parça hızlandırır.`,
+              `This stage has to move ${amount} of heat. The time depends on ${count(env.machines, 'thermomachine', 'thermomachines')} and not on the reaction, so more machines or better parts make it faster.`,
+            ),
           )
         : '',
     };
   const { min, max } = thermomachine(env.tier);
   if (beyond === 'cold')
     return {
-      how: 'Uzaya açılan ısı değiştirici borularla soğut',
+      how: L(
+        'Uzaya açılan ısı değiştirici borularla soğut',
+        'Cool it with heat exchange pipes in space',
+      ),
       warn: warning(
-        'Termomakine bu kadar soğutamaz.',
-        `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
+        L(
+          'Termomakine bu kadar soğutamaz.',
+          'A thermomachine cannot cool this far.',
+        ),
+        L(
+          `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
+          `The lowest with T${env.tier} parts is ${kelvin(min)}. Run the gas through heat exchange pipes in space or install better micro-lasers.`,
+        ),
       ),
     };
   return {
-    how: 'Yanan gazla, ısı değiştirici üzerinden ısıt',
+    how: L(
+      'Yanan gazla, ısı değiştirici üzerinden ısıt',
+      'Heat it with burning gas through a heat exchanger',
+    ),
     warn: warning(
-      'Termomakine bu kadar ısıtamaz.',
-      `T${env.tier} parçalarla en yüksek ${kelvin(max)}. Isıyı ayrı bir yanma odasından al, karışıma oksijen kaçırma. Gereken enerji ${number(energy / 1e6)} MJ, yani kayıpsız olarak ${number(energy / D.FIRE_HYDROGEN_ENERGY_RELEASED)} mol hydrogen ya da tritium yakmaya denk. Bu yakıt hammaddeye eklenmedi.`,
+      L(
+        'Termomakine bu kadar ısıtamaz.',
+        'A thermomachine cannot heat this far.',
+      ),
+      L(
+        `T${env.tier} parçalarla en yüksek ${kelvin(max)}. Isıyı ayrı bir yanma odasından al, karışıma oksijen kaçırma. Gereken enerji ${number(energy / 1e6)} MJ, yani kayıpsız olarak ${number(energy / D.FIRE_HYDROGEN_ENERGY_RELEASED)} mol hydrogen ya da tritium yakmaya denk. Bu yakıt hammaddeye eklenmedi.`,
+        `The highest with T${env.tier} parts is ${kelvin(max)}. Take the heat from a separate burn chamber and let no oxygen into the mix. It takes ${number(energy / 1e6)} MJ, the same as burning ${number(energy / D.FIRE_HYDROGEN_ENERGY_RELEASED)} mol of hydrogen or tritium without losses. This fuel is not part of the raw gas.`,
+      ),
     ),
   };
 }
@@ -843,12 +891,15 @@ function mixTable(step) {
       Math.max(column.start[gas] ?? 0, column.end[gas] ?? 0) * scale > 0.005,
   );
   return gasTable(
-    ['Karo başına', 'Oran', 'Koyulan mol', 'Parti sonunda'],
+    [
+      L('Karo başına', 'Per tile'),
+      L('Oran', 'Share'),
+      L('Koyulan mol', 'Mol put in'),
+      L('Parti sonunda', 'After the batch'),
+    ],
     gases.map((gas) => [
       gas,
-      column.start[gas]
-        ? `%${format((column.start[gas] / total) * 100, 2)}`
-        : '',
+      column.start[gas] ? percent(column.start[gas] / total) : '',
       column.start[gas] ? number(column.start[gas] * scale) : '',
       number((column.end[gas] ?? 0) * scale),
     ]),
@@ -861,7 +912,7 @@ function givesText(step) {
   const gases = Object.keys(gives)
     .filter((gas) => gives[gas] > 0.05)
     .sort((a, b) => (b === main) - (a === main) || gives[b] - gives[a]);
-  return `Verir: ${gases.map((gas) => `${number(gives[gas])} ${gas.startsWith('item:') ? 'adet' : 'mol'} ${html(nameOf(gas))}`).join(', ')}`;
+  return `${L('Verir', 'Gives')}: ${gases.map((gas) => `${number(gives[gas])} ${unitOf(gas)} ${html(nameOf(gas))}`).join(', ')}`;
 }
 
 function crystalBody(step) {
@@ -871,34 +922,65 @@ function crystalBody(step) {
   const each = Object.entries(recipe.needs);
   const supply = checkMix(recipe.needs, D.T20C, 500);
   return `<div>${facts([
-    ['Tarif', html(recipe.name)],
+    [L('Tarif', 'Recipe'), html(recipe.name)],
     [
-      'Sıcaklık',
+      L('Sıcaklık', 'Temperature'),
       band[1] === null
-        ? `${kelvin(band[0])} üstünde her sıcaklık`
-        : `${kelvin(band[0])} – ${kelvin(band[1])} arasında tut`,
+        ? L(
+            `${kelvin(band[0])} üstünde her sıcaklık`,
+            `Anything above ${kelvin(band[0])}`,
+          )
+        : L(
+            `${kelvin(band[0])} – ${kelvin(band[1])} arasında tut`,
+            `Keep it between ${kelvin(band[0])} and ${kelvin(band[1])}`,
+          ),
     ],
     [
-      'Üretim',
-      `${step.batches} kez, her biri ${duration(step.column.ticks / 2)}`,
+      L('Üretim', 'Production'),
+      L(
+        `${step.batches} kez, her biri ${duration(step.column.ticks / 2)}`,
+        `${count(step.batches, 'time', 'times')}, ${duration(step.column.ticks / 2)} each`,
+      ),
     ],
-    ['Kalite', `${quality}/100`],
-    ['Harcanan', `Tarifteki gazın ${percent(used)} kadarı`],
+    [L('Kalite', 'Quality'), `${quality}/100`],
+    [
+      L('Harcanan', 'Used up'),
+      L(
+        `Tarifteki gazın ${percent(used)} kadarı`,
+        `${percent(used)} of the gas in the recipe`,
+      ),
+    ],
   ])}${gasTable(
-    ['Her üretim için', 'İçeride olmalı', 'Harcanan'],
+    [
+      L('Her üretim için', 'For each one'),
+      L('İçeride olmalı', 'Has to be inside'),
+      L('Harcanan', 'Used up'),
+    ],
     each.map(([gas, moles]) => [gas, number(moles), number(moles * used)]),
   )}</div>
   <p class="notes">${
     band[1] === null
-      ? 'Bu tarifin üst sıcaklık sınırı yok, bu yüzden kaliteyi yükselten orta bölge de yok. Gazın tamamı harcanır.'
-      : 'Bu aralık kaliteyi yükseltir. Üretim bitene kadar burada kalırsa gazın büyük kısmı içeride kalır ve sonraki üretimde kullanılır. Aralık dışında kötü sıcaklıkta gazın iki katına kadarı gider.'
-  } ${recipe.energy > 0 ? 'Üretim ısı verir, soğut.' : 'Üretim ısı emer, ısıt.'}</p>
+      ? L(
+          'Bu tarifin üst sıcaklık sınırı yok, bu yüzden kaliteyi yükselten orta bölge de yok. Gazın tamamı harcanır.',
+          'This recipe has no highest temperature, so there is no middle that raises the quality either. All of the gas is used up.',
+        )
+      : L(
+          'Bu aralık kaliteyi yükseltir. Üretim bitene kadar burada kalırsa gazın büyük kısmı içeride kalır ve sonraki üretimde kullanılır. Aralık dışında kötü sıcaklıkta gazın iki katına kadarı gider.',
+          'This range raises the quality. If it stays there until the end, most of the gas stays inside and goes into the next one. At a bad temperature outside of the range it can take up to twice the gas.',
+        )
+  } ${recipe.energy > 0 ? L('Üretim ısı verir, soğut.', 'Production gives off heat, so cool it.') : L('Üretim ısı emer, ısıt.', 'Production takes up heat, so heat it.')}</p>
   ${
     supply.stable
       ? ''
       : warning(
-          'Gazları besleme borusunda karıştırma.',
-          `Oda sıcaklığında tepkimeye girerler: ${html(list(supply.reactions.map((id) => DATA.reactions[id].name)))}.`,
+          L(
+            'Gazları besleme borusunda karıştırma.',
+            'Do not mix the gases in the supply pipe.',
+          ),
+          L(
+            `Oda sıcaklığında tepkimeye girerler: ${html(list(supply.reactions.map((id) => DATA.reactions[id].name)))}.`,
+            `They react at room temperature: ${html(list(supply.reactions.map((id) => DATA.reactions[id].name)))}.`,
+          ),
         )
   }`;
 }
@@ -917,37 +999,45 @@ function hfrBody(step) {
     (gas) => Math.abs(minutes(gas)) > 0.05,
   );
   return `<div>${facts([
-    ['Yakıt', html(fuel.name)],
-    ['Güç seviyesi', level],
-    ['Yakıt enjeksiyonu', `${number(injection)} mol/sn`],
-    ['Isı iletkeni', '500'],
+    [L('Yakıt', 'Fuel'), html(fuel.name)],
+    [L('Güç seviyesi', 'Power level'), level],
     [
-      'Moderatör',
+      L('Yakıt enjeksiyonu', 'Fuel injection'),
+      `${number(injection)} mol/${L('sn', 's')}`,
+    ],
+    [L('Isı iletkeni', 'Heating conductor'), '500'],
+    [
+      L('Moderatör', 'Moderator'),
       Object.keys(moderator).length
         ? Object.keys(moderator)
-            .map(
-              (gas) =>
+            .map((gas) =>
+              L(
                 `en az ${number(moderator[gas])} mol ${html(gasName(gas))}`,
+                `at least ${number(moderator[gas])} mol ${html(gasName(gas))}`,
+              ),
             )
             .join(', ')
-        : 'gerekmez',
+        : L('gerekmez', 'not needed'),
     ],
-    ['Bu seviyede süre', duration(step.runs * 60)],
-    ['Isınma payı', `${duration(LEVEL_SECONDS * level)} (tahmin)`],
+    [L('Bu seviyede süre', 'Time at this level'), duration(step.runs * 60)],
+    [
+      L('Isınma payı', 'Time to heat up'),
+      `${duration(LEVEL_SECONDS * level)} (${L('tahmin', 'a guess')})`,
+    ],
   ])}${gasTable(
-    ['Dakikada', 'Mol'],
+    [L('Dakikada', 'Per minute'), 'Mol'],
     gases.map((gas) => [
       gas,
       `${minutes(gas) > 0 ? '+' : ''}${number(minutes(gas))}`,
     ]),
   )}</div>
-  ${warning('Hızlar teorik üst sınırdır.', 'Reaktörün ısı, demir ve hasar dengesi hesaba katılmadı. Gerçek üretim daha yavaş olur.')}
+  ${warning(L('Hızlar teorik üst sınırdır.', 'The rates are theoretical upper limits.'), L('Reaktörün ısı, demir ve hasar dengesi hesaba katılmadı. Gerçek üretim daha yavaş olur.', 'Heat, iron and damage of the reactor are left out. Real production is slower.'))}
   ${
     level < 6 && Object.keys(moderator).length
-      ? '<p class="notes">Oyun kodu 1–5. seviyelerde moderatördeki plasma, BZ ve Proto-Nitrate’i azaltmak yerine artırıyor. Hesap kodu olduğu gibi izler, bu davranış düzeltilirse sonuç değişir.</p>'
+      ? `<p class="notes">${L('Oyun kodu 1–5. seviyelerde moderatördeki plasma, BZ ve Proto-Nitrate’i azaltmak yerine artırıyor. Hesap kodu olduğu gibi izler, bu davranış düzeltilirse sonuç değişir.', 'At levels 1–5 the game code adds plasma, BZ and Proto-Nitrate to the moderator where it should use them up. The numbers follow the code as it is and change if that gets fixed.')}</p>`
       : ''
   }
-  ${breeding ? '<p class="notes">Atık çıkarmayı kapalı tut: çekirdekte biriken ürün Anti-Noblium üretimini artırır. Hesap 650 mol birikmiş ürün varsayar.</p>' : ''}`;
+  ${breeding ? `<p class="notes">${L('Atık çıkarmayı kapalı tut: çekirdekte biriken ürün Anti-Noblium üretimini artırır. Hesap 650 mol birikmiş ürün varsayar.', 'Keep waste removal off: products that collect in the core raise the Anti-Noblium output. The numbers count on 650 mol of them.')}</p>` : ''}`;
 }
 
 function stageBody(step, env, chart, id) {
@@ -955,65 +1045,87 @@ function stageBody(step, env, chart, id) {
   if (column.whole) return crystalBody(step);
   const method = METHODS[column.id];
   if (!method) return hfrBody(step);
-  const place = `${step.tiles} karo`;
+  const place = tilesOf(step.tiles);
   if (method.flow) {
     const rate = (gas) =>
       ((column.net[gas] ?? 0) * step.runs) / (step.seconds || 1);
     const { o2, plasma } = column.start;
     return `<div>${facts([
-      ['Yer', `${place}, sürekli çalışır`],
       [
-        'Odada tut',
-        `karo başına ${number(o2)} mol oksijen, ${number(plasma)} mol plasma`,
-      ],
-      ['Oran', 'Oksijen plasmanın 100 katı'],
-      [
-        'Tutuşma',
-        `En az ${kelvin(D.PLASMA_MINIMUM_BURN_TEMPERATURE)}, en iyisi ${kelvin(D.PLASMA_UPPER_TEMPERATURE)} üstü`,
+        L('Yer', 'Space'),
+        `${place}, ${L('sürekli çalışır', 'runs all the time')}`,
       ],
       [
-        'Çalışırken',
+        L('Odada tut', 'Keep inside'),
+        L(
+          `karo başına ${number(o2)} mol oksijen, ${number(plasma)} mol plasma`,
+          `${number(o2)} mol oxygen and ${number(plasma)} mol plasma per tile`,
+        ),
+      ],
+      [
+        L('Oran', 'Ratio'),
+        L('Oksijen plasmanın 100 katı', '100 times as much oxygen as plasma'),
+      ],
+      [
+        L('Tutuşma', 'Ignition'),
+        L(
+          `En az ${kelvin(D.PLASMA_MINIMUM_BURN_TEMPERATURE)}, en iyisi ${kelvin(D.PLASMA_UPPER_TEMPERATURE)} üstü`,
+          `At least ${kelvin(D.PLASMA_MINIMUM_BURN_TEMPERATURE)}, best above ${kelvin(D.PLASMA_UPPER_TEMPERATURE)}`,
+        ),
+      ],
+      [
+        L('Çalışırken', 'While running'),
         `${kelvin(column.temperature)}, ${number(column.pressure)} kPa`,
       ],
-      ['Süre', duration(step.seconds)],
+      [L('Süre', 'Time'), duration(step.seconds)],
     ])}${gasTable(
-      ['Bütün odada', 'Saniyede mol', 'Toplam mol'],
+      [
+        L('Bütün odada', 'Whole room'),
+        L('Saniyede mol', 'Mol per second'),
+        L('Toplam mol', 'Total mol'),
+      ],
       Object.keys(column.net).map((gas) => [
         gas,
         `${rate(gas) > 0 ? '+' : ''}${number(rate(gas))}`,
         number(column.net[gas] * step.runs),
       ]),
     )}</div>
-    <p class="notes">Bir scrubber hattı tritiumu, ayrı bir hat su buharını çeksin. Bir vent siphon modunda gazın kalanını alıp soğutarak odaya geri versin. ${method.note}</p>
-    ${warning('Tehlike.', method.risk)}`;
+    <p class="notes">${L('Bir scrubber hattı tritiumu, ayrı bir hat su buharını çeksin. Bir vent siphon modunda gazın kalanını alıp soğutarak odaya geri versin.', 'Let one line of scrubbers take out the tritium and another one the water vapor. A vent in siphon mode takes the rest of the gas, which is cooled and goes back into the room.')} ${L(...method.note)}</p>
+    ${warning(L('Tehlike.', 'Danger.'), L(...method.risk))}`;
   }
   const { how, warn } = method.free
     ? {
-        how: `${kelvin(column.temperature)} sıcaklıkta doldur, kendi kendine ısınır`,
+        how: L(
+          `${kelvin(column.temperature)} sıcaklıkta doldur, kendi kendine ısınır`,
+          `Fill it at ${kelvin(column.temperature)}, it heats up on its own`,
+        ),
         warn: '',
       }
     : heatingOf(step, env);
   const batch = column.ticks / 2;
   return `<div>${facts([
-    ['Sıcaklık', how],
+    [L('Sıcaklık', 'Temperature'), how],
     [
-      'Yer',
-      `${place}, ${step.batches > 1 ? `${step.batches} parti` : 'tek parti'}`,
+      L('Yer', 'Space'),
+      `${place}, ${L(step.batches > 1 ? `${step.batches} parti` : 'tek parti', count(step.batches, 'batch', 'batches'))}`,
     ],
-    ['Dolu basınç', `${number(column.pressure * step.scale)} kPa`],
     [
-      'Tepkime süresi',
+      L('Dolu basınç', 'Pressure when full'),
+      `${number(column.pressure * step.scale)} kPa`,
+    ],
+    [
+      L('Tepkime süresi', 'Reaction time'),
       column.ticks === 1
-        ? 'Anında (tek tick)'
-        : `parti başına ${duration(batch)}`,
+        ? L('Anında (tek tick)', 'At once (one tick)')
+        : L(`parti başına ${duration(batch)}`, `${duration(batch)} per batch`),
     ],
-    ['Toplam süre', duration(step.seconds)],
+    [L('Toplam süre', 'Total time'), duration(step.seconds)],
   ])}${mixTable(step)}</div>
   ${chart ? drawChart(chart, id) : ''}
-  <p class="notes">${method.note ?? ''}
-    ${step.interleaved ? 'Bu aşama, gazını kullandığı başka bir aşamayla dönüşümlü çalışır.' : ''}
-    ${method.jams ? 'Gazlar tam oranda biterse oyunun yuvarlama hatası tepkimeyi kilitleyebilir. Durursa gazlardan birinden birkaç mol daha ekle.' : ''}</p>
-  ${warn}${method.risk ? warning('Tehlike.', method.risk) : ''}`;
+  <p class="notes">${method.note ? L(...method.note) : ''}
+    ${step.interleaved ? L('Bu aşama, gazını kullandığı başka bir aşamayla dönüşümlü çalışır.', 'This stage takes turns with another stage that makes gas for it.') : ''}
+    ${method.jams ? L('Gazlar tam oranda biterse oyunun yuvarlama hatası tepkimeyi kilitleyebilir. Durursa gazlardan birinden birkaç mol daha ekle.', 'If the gases run out exactly together, a rounding error of the game can block the reaction. If it stops, add a few more mol of one of them.') : ''}</p>
+  ${warn}${method.risk ? warning(L('Tehlike.', 'Danger.'), L(...method.risk)) : ''}`;
 }
 
 // --- Result ---------------------------------------------------------------------------------------
@@ -1021,30 +1133,59 @@ function stageBody(step, env, chart, id) {
 function headline(target) {
   if (target.type === 'gas')
     return `${number(target.moles)} mol ${html(gasName(target.gas))}`;
-  if (target.type === 'mix') return `${number(target.moles)} mol karışım`;
+  if (target.type === 'mix')
+    return L(
+      `${number(target.moles)} mol karışım`,
+      `${number(target.moles)} mol of the mix`,
+    );
   const { name, amount } = DATA.recipes[target.recipe];
   return `${target.count * amount} ${html(name)}`;
 }
 
 function failure({ failed, missing, unlocks, share, gas }, target) {
   if (failed === 'unreachable') {
-    const names = { hfr: 'HFR', supermatter: 'supermatter arkı' };
+    const names = {
+      hfr: L('HFR', 'an HFR'),
+      supermatter: L('supermatter arkı', 'a supermatter arc'),
+    };
     const ways = unlocks.map((option) =>
       list(Object.keys(option).map((key) => names[key])),
     );
-    return `Bu ayarlarla ${html(list(missing.map(gasName)))} üretilemez. ${
+    return `${L(`Bu ayarlarla ${html(list(missing.map(gasName)))} üretilemez.`, `${html(list(missing.map(gasName)))} cannot be made with these settings.`)} ${
       ways.length
-        ? `Gereken: ${ways.join(' ya da ')}. Donanım bölümünden açabilirsin.`
-        : 'Eldeki gazlar hiçbir üretim yolunu başlatmaya yetmiyor, stoğa gaz ekle.'
+        ? L(
+            `Gereken: ${ways.join(' ya da ')}. Donanım bölümünden açabilirsin.`,
+            `It takes ${ways.join(' or ')}, which you can turn on under Equipment.`,
+          )
+        : L(
+            'Eldeki gazlar hiçbir üretim yolunu başlatmaya yetmiyor, stoğa gaz ekle.',
+            'The gases in stock are not enough to start any way of making it, add gas to the stock.',
+          )
     }`;
   }
   if (failed === 'stock')
-    return `Eldeki gaz yetmiyor. ${gas && DATA.gases[gas] ? `İlk biten ${html(gasName(gas))}. ` : ''}${
+    return [
+      L('Eldeki gaz yetmiyor.', 'There is not enough gas in stock.'),
+      gas && DATA.gases[gas]
+        ? L(
+            `İlk biten ${html(gasName(gas))}.`,
+            `${html(gasName(gas))} runs out first.`,
+          )
+        : '',
       share > 0.002
-        ? `Bu stokla hedefin en fazla ${percent(share)} kadarı çıkar${target.type === 'crystal' ? '' : `, yani yaklaşık ${number(share * target.moles)} mol`}.`
-        : 'Stok, en küçük partiyi bile doldurmuyor.'
-    }`;
-  return 'Bu hedef için sıfırdan başlatılabilen bir sıra bulunamadı. Stoğa başlangıç için biraz ara gaz ekle.';
+        ? L(
+            `Bu stokla hedefin en fazla ${percent(share)} kadarı çıkar${target.type === 'crystal' ? '' : `, yani yaklaşık ${number(share * target.moles)} mol`}.`,
+            `This stock makes ${percent(share)} of the target at most${target.type === 'crystal' ? '' : `, about ${number(share * target.moles)} mol`}.`,
+          )
+        : L(
+            'Stok, en küçük partiyi bile doldurmuyor.',
+            'The stock does not even fill the smallest batch.',
+          ),
+    ].join(' ');
+  return L(
+    'Bu hedef için sıfırdan başlatılabilen bir sıra bulunamadı. Stoğa başlangıç için biraz ara gaz ekle.',
+    'No order was found that can start from nothing. Add a bit of the gases in between to the stock to start with.',
+  );
 }
 
 function mixSection(target) {
@@ -1053,23 +1194,35 @@ function mixSection(target) {
   const parts = Object.entries(target.parts).filter(([, part]) => part > 0);
   let text;
   if (check.stable)
-    text = `<p>${kelvin(target.temperature)} ve ${number(target.kpa)} kPa altında karışım değişmeden kalır.</p>`;
+    text = `<p>${L(`${kelvin(target.temperature)} ve ${number(target.kpa)} kPa altında karışım değişmeden kalır.`, `The mix stays as it is at ${kelvin(target.temperature)} and ${number(target.kpa)} kPa.`)}</p>`;
   else {
     const safe = safeTemperature(target.parts, target.temperature, target.kpa);
+    const names = html(
+      list(check.reactions.map((id) => DATA.reactions[id].name)),
+    );
     text = warning(
-      'Karışım bu sıcaklıkta durmaz.',
-      `${html(list(check.reactions.map((id) => DATA.reactions[id].name)))} başlar ve 5 dakikada gazın ${percent(check.changed)} kadarı değişir. ${
+      L(
+        'Karışım bu sıcaklıkta durmaz.',
+        'The mix does not last at this temperature.',
+      ),
+      `${L(`${names} başlar ve 5 dakikada gazın ${percent(check.changed)} kadarı değişir.`, `${names} starts, and ${percent(check.changed)} of the gas changes within 5 minutes.`)} ${
         safe === null
-          ? 'Denenen hiçbir sıcaklıkta kararlı değil. Gazları ayrı sakla, kullanırken karıştır.'
-          : `${kelvin(safe)} sıcaklıkta kararlıdır.`
+          ? L(
+              'Denenen hiçbir sıcaklıkta kararlı değil. Gazları ayrı sakla, kullanırken karıştır.',
+              'It is not stable at any temperature that was tried. Keep the gases apart and mix them when you use them.',
+            )
+          : L(
+              `${kelvin(safe)} sıcaklıkta kararlıdır.`,
+              `It is stable at ${kelvin(safe)}.`,
+            )
       }`,
     );
   }
-  return `<h3>Son karışım</h3>${text}${gasTable(
-    ['Gaz', 'Oran', 'Mol'],
+  return `<h3>${L('Son karışım', 'The finished mix')}</h3>${text}${gasTable(
+    [L('Gaz', 'Gas'), L('Oran', 'Share'), 'Mol'],
     parts.map(([gas, part]) => [
       gas,
-      `%${format((part / total) * 100, 2)}`,
+      percent(part / total),
       number((part / total) * target.moles),
     ]),
   )}`;
@@ -1080,8 +1233,14 @@ function rawSection(made, stock) {
   const others = Object.keys(made.left).filter(
     (gas) => !raws.includes(gas) && made.left[gas] > 0.5,
   );
-  return `<h3>Stoktan alınacaklar</h3>${gasTable(
-    ['Gaz', 'Al', 'Sonunda geri kalan', 'Harcanan', 'Stoktaki payı'],
+  return `<h3>${L('Stoktan alınacaklar', 'What to take from stock')}</h3>${gasTable(
+    [
+      L('Gaz', 'Gas'),
+      L('Al', 'Take'),
+      L('Sonunda geri kalan', 'Left at the end'),
+      L('Harcanan', 'Used up'),
+      L('Stoktaki payı', 'Share of the stock'),
+    ],
     raws.map((gas) => {
       const back = Math.min(made.left[gas] ?? 0, made.raw[gas]);
       return [
@@ -1094,7 +1253,7 @@ function rawSection(made, stock) {
     }),
   )}${
     others.length
-      ? `<p>Ayrıca elinde kalır: ${others.map((gas) => `${number(made.left[gas])} mol ${html(nameOf(gas))}`).join(', ')}.</p>`
+      ? `<p>${L('Ayrıca elinde kalır', 'You also end up with')}: ${others.map((gas) => `${number(made.left[gas])} mol ${html(nameOf(gas))}`).join(', ')}.</p>`
       : ''
   }`;
 }
@@ -1108,27 +1267,34 @@ function starterSection(made, env) {
         .map(([g, n]) => `${number(n * step.scale)} mol ${html(gasName(g))}`)
         .join(' + ');
       const place = column.flow
-        ? `${step.tiles} karo, ${duration(step.seconds)} sürekli`
-        : `${step.tiles} karo${step.batches > 1 ? `, ${step.batches} parti` : ''}, ${column.ticks === 1 ? 'anında biter' : duration(column.ticks / 2)}`;
+        ? `${tilesOf(step.tiles)}, ${L(`${duration(step.seconds)} sürekli`, `running for ${duration(step.seconds)}`)}`
+        : `${tilesOf(step.tiles)}${step.batches > 1 ? `, ${step.batches} ${L('parti', 'batches')}` : ''}, ${column.ticks === 1 ? L('anında biter', 'done at once') : duration(column.ticks / 2)}`;
       const beyond =
         column.flow || METHODS[column.id]?.free
           ? null
           : beyondThermomachine(column.temperature, env);
-      return `<li>${html(titleOf(column))}: karo başına ${fill}. ${column.flow ? '' : `${kelvin(column.temperature)}${beyond ? ' (termomakine sınırı dışında)' : ''}, `}${place}.</li>`;
+      return `<li>${html(titleOf(column))}: ${L(`karo başına ${fill}`, `${fill} per tile`)}. ${column.flow ? '' : `${kelvin(column.temperature)}${beyond ? ` (${L('termomakine sınırı dışında', 'out of reach for a thermomachine')})` : ''}, `}${place}.</li>`;
     });
-    return `<p>Önce ${number(moles)} mol ${html(gasName(gas))}:</p><ol>${lines.join('')}</ol>`;
+    return `<p>${L('Önce', 'First')} ${number(moles)} mol ${html(gasName(gas))}:</p><ol>${lines.join('')}</ol>`;
   });
-  return `<h3>Döngüyü başlatmak için</h3>
-    <p class="lead">Bazı aşamalar, kendi zincirlerinden çıkan bir gaza baştan ihtiyaç duyar. İlk miktarı böyle üret.</p>${items.join('')}`;
+  return `<h3>${L('Döngüyü başlatmak için', 'To start the loop')}</h3>
+    <p class="lead">${L('Bazı aşamalar, kendi zincirlerinden çıkan bir gaza baştan ihtiyaç duyar. İlk miktarı böyle üret.', 'Some stages need a gas from the start that only comes out of their own chain. Make the first of it like this.')}</p>${items.join('')}`;
 }
 
 /** What sets another plan apart from the first one. */
 function difference(item, main) {
   const name = (family) => {
     const [, fuel, level] = family.split(':');
-    return level
-      ? `HFR ${level}. seviye (${DATA.fuels[fuel].name.replace(' fuel', '')})`
-      : family;
+    if (level) {
+      const kind = DATA.fuels[fuel].name.replace(' fuel', '');
+      return L(
+        `HFR ${level}. seviye (${kind})`,
+        `HFR level ${level} (${kind})`,
+      );
+    }
+    // The planner knows methods by their English title.
+    const method = Object.values(METHODS).find((m) => m.title[1] === family);
+    return method ? L(...method.title) : family;
   };
   const without = [...main.families].filter(
     (family) => !item.families.has(family),
@@ -1137,9 +1303,12 @@ function difference(item, main) {
     (family) => !main.families.has(family),
   );
   if (item.avoided && without.includes(item.avoided))
-    return `${name(item.avoided)} olmadan`;
-  if (without.length) return `${name(without[0])} olmadan`;
-  return added.length ? `${name(added[0])} ile` : 'Başka koşullarla';
+    without.unshift(item.avoided);
+  if (without.length)
+    return L(`${name(without[0])} olmadan`, `Without ${name(without[0])}`);
+  return added.length
+    ? L(`${name(added[0])} ile`, `With ${name(added[0])}`)
+    : L('Başka koşullarla', 'With other conditions');
 }
 
 function render() {
@@ -1155,14 +1324,20 @@ function render() {
   const charts = made.steps.map((step) => chartOf(step, env));
   const used = Object.values(made.raw).reduce((a, b) => a + b, 0);
   const lead = made.steps.length
-    ? `${made.steps.length} aşama, yaklaşık ${duration(made.seconds)}. Stoktan toplam ${number(used)} mol gaz alınır.`
-    : 'Hepsi stokta var, üretmeye gerek yok.';
+    ? L(
+        `${made.steps.length} aşama, yaklaşık ${duration(made.seconds)}. Stoktan toplam ${number(used)} mol gaz alınır.`,
+        `${count(made.steps.length, 'stage', 'stages')}, about ${duration(made.seconds)}. It takes ${number(used)} mol of gas from the stock in all.`,
+      )
+    : L(
+        'Hepsi stokta var, üretmeye gerek yok.',
+        'All of it is in stock, there is nothing to make.',
+      );
   const button = (
     item,
     i,
   ) => `<button type="button" data-plan="${i}" aria-pressed="${i === choice}">
-      ${i === 0 ? 'Önerilen plan' : html(difference(item, plans[0]))}
-      <small>${duration(item.seconds)}, stokun ${percent(item.rawShare)} kadarı</small>
+      ${i === 0 ? L('Önerilen plan', 'Suggested plan') : html(difference(item, plans[0]))}
+      <small>${duration(item.seconds)}, ${L(`stokun ${percent(item.rawShare)} kadarı`, `${percent(item.rawShare)} of the stock`)}</small>
     </button>`;
   box.innerHTML = `
     <h2>${headline(target)}</h2>
@@ -1174,7 +1349,7 @@ function render() {
     ${starterSection(made, env)}
     ${
       made.steps.length
-        ? `<h3>Aşamalar</h3><ol class="steps">${made.steps
+        ? `<h3>${L('Aşamalar', 'Stages')}</h3><ol class="steps">${made.steps
             .map(
               (step, i) => `<li class="step" id="step-${i + 1}">
           <div class="number">${i + 1}</div>
@@ -1182,8 +1357,8 @@ function render() {
           ${stageBody(step, env, charts[i], i)}</div></li>`,
             )
             .join('')}</ol>
-      <h3>Bu sayılar neyi varsayar?</h3>
-      <p class="lead">Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.</p>`
+      <h3>${L('Bu sayılar neyi varsayar?', 'What do these numbers count on?')}</h3>
+      <p class="lead">${L(`Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.`, `The times are for reactions and heating. Stages run one after another, and every batch adds ${TURNAROUND_SECONDS} s for filling and emptying. Laying pipes and pump speed are not included. Gas is taken to be spread evenly over the tiles, and what is left of a batch to be filtered out and used again. Raw gas is compared by its share of the stock and not by moles, so rare gas counts as more expensive.`)}</p>`
         : ''
     }`;
   const pipes = $('.pipes', box);
@@ -1199,6 +1374,43 @@ form.elements.recipe.innerHTML = Object.entries(DATA.recipes)
   .map(([id, { name }]) => `<option value="${id}">${html(name)}</option>`)
   .join('');
 
+const LANGUAGE = 'gas-designer.lang';
+/** Shows everything in a language. */
+function speak(to) {
+  lang = to;
+  document.documentElement.lang = to;
+  for (const node of document.querySelectorAll('[data-tr]')) {
+    node.dataset.en ??= node.textContent;
+    node.textContent = L(node.dataset.tr, node.dataset.en);
+  }
+  for (const button of document.querySelectorAll('[data-lang]'))
+    button.setAttribute('aria-pressed', String(button.dataset.lang === to));
+  $('#status').textContent = L(...doing);
+}
+
+/** What the visitor chose before, or else the first language of the browser. */
+function firstLanguage() {
+  try {
+    const chosen = localStorage.getItem(LANGUAGE);
+    if (chosen === 'tr' || chosen === 'en') return chosen;
+  } catch {
+    // Pages from the disk may not have a storage.
+  }
+  return navigator.language?.toLowerCase().startsWith('tr') ? 'tr' : 'en';
+}
+
+$('#lang').addEventListener('click', ({ target }) => {
+  const to = target.dataset.lang;
+  if (!to || to === lang) return;
+  speak(to);
+  try {
+    localStorage.setItem(LANGUAGE, to);
+  } catch {
+    // Then it is only for this visit.
+  }
+  fillRows();
+  if (shown) render();
+});
 form.addEventListener('submit', (event) => event.preventDefault());
 form.addEventListener('input', changed);
 form.addEventListener('click', ({ target }) => {
@@ -1235,6 +1447,7 @@ addEventListener('hashchange', () => {
   fillForm();
   calculate();
 });
+speak(firstLanguage());
 readHash();
 fillForm();
 calculate();

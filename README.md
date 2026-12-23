@@ -1,7 +1,8 @@
 # SS13 gas designer
 
 For atmospherics in [/tg/station](https://github.com/tgstation/tgstation) based Space Station 13 servers. The numbers come from the code of
-[PsychonautStation](https://github.com/psychonaut-station/PsychonautStation), other forks may differ. The page is in Turkish.
+[PsychonautStation](https://github.com/psychonaut-station/PsychonautStation), other forks may differ. The page is in English and
+Turkish; it follows the browser's language and has a switch.
 
 Pick a gas, a mix or a crystallizer product and get the most efficient way to make it from the gas you have: a pipe diagram and
 every stage with its ratios, temperature, pressure, time and dangers.
