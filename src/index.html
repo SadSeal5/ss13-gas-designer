@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gas Designer</title>
+<meta name="description" content="Space Station 13 atmos gazlarını, karışımlarını ve kristalizör ürünlerini üretmenin en verimli yolunu bulur.">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<div class="layout">
+  <form class="rail" id="form" autocomplete="off">
+    <h1>Gas Designer</h1>
+    <fieldset class="kinds">
+      <legend>Ne üretilecek?</legend>
+      <label><input type="radio" name="type" value="gas"><span>Tek gaz</span></label>
+      <label><input type="radio" name="type" value="mix"><span>Karışım</span></label>
+      <label><input type="radio" name="type" value="crystal"><span>Kristal</span></label>
+    </fieldset>
+    <div data-for="gas" class="fields">
+      <label class="wide">Gaz <select name="gas"></select></label>
+    </div>
+    <div data-for="mix" class="fields">
+      <div class="wide">
+        <div id="parts" class="rows"></div>
+        <button type="button" id="add-part">Gaz ekle</button>
+      </div>
+      <label>Sıcaklık (K) <input type="number" name="temperature" min="3" step="any"></label>
+      <label>Basınç (kPa) <input type="number" name="kpa" min="1" step="any"></label>
+    </div>
+    <div data-for="gas mix" class="fields">
+      <label class="wide">Toplam mol <input type="number" name="moles" min="1" step="any"></label>
+    </div>
+    <div data-for="crystal" class="fields">
+      <label class="wide">Ürün <select name="recipe"></select></label>
+      <label class="wide">Kaç kez üretilecek <input type="number" name="count" min="1" step="1"></label>
+    </div>
+    <div class="fields">
+      <label class="wide">Öncelik
+        <select name="objective">
+          <option value="raw">En az hammadde</option>
+          <option value="time">En hızlı</option>
+          <option value="balanced">Dengeli</option>
+        </select>
+      </label>
+    </div>
+    <details open>
+      <summary>Donanım</summary>
+      <div class="fields">
+        <label>Parça seviyesi
+          <select name="tier"><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option><option value="4">T4</option></select>
+        </label>
+        <label>Termomakine <input type="number" name="machines" min="1" max="20" step="1"></label>
+        <label>Oda (karo) <input type="number" name="tiles" min="1" max="200" step="1"></label>
+        <label>Yakma odası scrubber’ı
+          <select name="scrubbers">
+            <option value="0.111">9 karoda 1</option><option value="0.333">3 karoda 1</option><option value="1">Her karoda 1</option><option value="2">Her karoda 2</option>
+          </select>
+        </label>
+        <label class="wide check"><input type="checkbox" name="hfr"> HFR kullanılabilir</label>
+        <label class="wide check"><input type="checkbox" name="supermatter"> Supermatter arkı kullanılabilir</label>
+      </div>
+    </details>
+    <details>
+      <summary>Eldeki gaz (mol)</summary>
+      <p class="hint">Başlangıç değerleri MetaStation tanklarıdır.</p>
+      <div id="stock" class="rows"></div>
+      <button type="button" id="add-stock">Gaz ekle</button>
+      <button type="button" id="reset-stock">Tanklara dön</button>
+    </details>
+    <p class="hint"><a href="https://github.com/SadSeal5/ss13-gas-designer">Kaynak kod</a> (AGPL-3.0)</p>
+  </form>
+  <main>
+    <p id="status" role="status"></p>
+    <div id="result"></div>
+  </main>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+<script id="engine">
+/*ENGINE*/
+</script>
+<script type="module">
+/*UI*/
+</script>
+</body>
+</html>

@@ -1,0 +1,1240 @@
+import { DATA } from './data.js';
+import { checkMix, plan, replay, safeTemperature } from './planner.js';
+import { D } from './reactions.js';
+import {
+  beyondThermomachine,
+  crystallizer,
+  LEVEL_SECONDS,
+  METHODS,
+  TURNAROUND_SECONDS,
+  thermomachine,
+} from './stages.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const form = $('#form');
+const TANKS = 7;
+const tankStock = () =>
+  Object.fromEntries(
+    Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * TANKS]),
+  );
+
+// --- Text -----------------------------------------------------------------------------------------
+
+const html = (text) =>
+  String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const format = (value, digits) =>
+  value.toLocaleString('tr-TR', { maximumFractionDigits: digits });
+const number = (value) => {
+  const size = Math.abs(value);
+  if (size > 0 && size < 0.005) return '<0,01';
+  return format(value, size >= 100 ? 0 : size >= 10 ? 1 : 2);
+};
+const kelvin = (value) =>
+  value >= 1000 ? `${format(value, 0)} K` : `${format(value, 1)} K`;
+function duration(seconds) {
+  const s = Math.max(1, Math.round(seconds));
+  if (s < 60) return `${s} sn`;
+  if (s < 3600)
+    return `${Math.floor(s / 60)} dk${s % 60 && s < 1200 ? ` ${s % 60} sn` : ''}`;
+  const minutes = Math.round(s / 60);
+  return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk`;
+}
+function percent(share) {
+  const value = share * 100;
+  return value > 0 && value < 0.01 ? '<%0,01' : `%${format(value, 2)}`;
+}
+const gasName = (gas) => DATA.gases[gas].name;
+const recipeOf = (id) => DATA.recipes[id.slice('item:'.length)];
+const nameOf = (gas) =>
+  gas.startsWith('item:') ? recipeOf(gas).name : gasName(gas);
+const colour = (gas) => `--gas:${DATA.gases[gas]?.color ?? 'var(--yellow)'}`;
+const dot = (gas) => `<span class="dot" style="${colour(gas)}"></span>`;
+const list = (items) =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} ve ${items.at(-1)}`;
+
+function titleOf(column) {
+  if (METHODS[column.id]) return METHODS[column.id].title;
+  if (column.id.startsWith('item:')) return `Kristalizör: ${nameOf(column.id)}`;
+  return `HFR, güç seviyesi ${column.params.level}`;
+}
+
+// --- State ----------------------------------------------------------------------------------------
+
+const DEFAULTS = {
+  type: 'gas',
+  gas: 'healium',
+  recipe: 'metal_h',
+  moles: 1000,
+  count: 1,
+  temperature: 293.15,
+  kpa: 1000,
+  objective: 'raw',
+  tier: 1,
+  machines: 2,
+  tiles: 9,
+  scrubbers: 1,
+  hfr: false,
+  supermatter: false,
+};
+const NUMBERS = [
+  'moles',
+  'count',
+  'temperature',
+  'kpa',
+  'tier',
+  'machines',
+  'tiles',
+  'scrubbers',
+];
+const WHOLE = ['count', 'tier', 'machines', 'tiles'];
+let state = {};
+let shown = null;
+
+const pack = (amounts) =>
+  Object.entries(amounts)
+    .map(([gas, n]) => `${gas}:${n}`)
+    .join(',');
+const unpack = (text) =>
+  Object.fromEntries(
+    text
+      .split(',')
+      .map((part) => part.split(':'))
+      .filter(([gas, n]) => Object.hasOwn(DATA.gases, gas) && Number(n) >= 0)
+      .map(([gas, n]) => [gas, Number(n)]),
+  );
+
+/** A number the form allows, or the one it starts with. */
+function sane(name, value) {
+  const field = form.elements[name];
+  let n = Number(value);
+  if (!Number.isFinite(n) || value === '') return DEFAULTS[name];
+  if (WHOLE.includes(name)) n = Math.round(n);
+  if (field.min) n = Math.max(n, Number(field.min));
+  if (field.max) n = Math.min(n, Number(field.max));
+  return n;
+}
+
+function readHash() {
+  const query = new URLSearchParams(location.hash.slice(1));
+  state = { ...DEFAULTS };
+  for (const name in DEFAULTS) {
+    const value = query.get(name);
+    if (value === null) continue;
+    if (NUMBERS.includes(name)) state[name] = sane(name, value);
+    else if (typeof DEFAULTS[name] === 'boolean')
+      state[name] = value === 'true';
+    else state[name] = value;
+  }
+  if (!['gas', 'mix', 'crystal'].includes(state.type))
+    state.type = DEFAULTS.type;
+  if (!['raw', 'time', 'balanced'].includes(state.objective))
+    state.objective = 'raw';
+  if (!Object.hasOwn(DATA.gases, state.gas)) state.gas = DEFAULTS.gas;
+  if (!Object.hasOwn(DATA.recipes, state.recipe))
+    state.recipe = DEFAULTS.recipe;
+  state.parts = unpack(query.get('parts') ?? '');
+  if (!Object.keys(state.parts).length) state.parts = { healium: 20, o2: 80 };
+  state.stock = query.has('stock') ? unpack(query.get('stock')) : tankStock();
+}
+
+function writeHash() {
+  const query = new URLSearchParams();
+  for (const name in DEFAULTS)
+    if (String(state[name]) !== String(DEFAULTS[name]))
+      query.set(name, state[name]);
+  if (state.type === 'mix') query.set('parts', pack(state.parts));
+  if (pack(state.stock) !== pack(tankStock()))
+    query.set('stock', pack(state.stock));
+  history.replaceState(null, '', `#${query}`);
+}
+
+// --- Form -----------------------------------------------------------------------------------------
+
+const gasOptions = (selected) =>
+  Object.keys(DATA.gases)
+    .map(
+      (gas) =>
+        `<option value="${gas}"${gas === selected ? ' selected' : ''}>${html(gasName(gas))}</option>`,
+    )
+    .join('');
+
+const amountRows = (amounts, unit) =>
+  Object.entries(amounts)
+    .map(
+      ([gas, n]) => `<div class="row">
+        <select aria-label="Gaz">${gasOptions(gas)}</select>
+        <input type="number" min="0" step="any" value="${n}" aria-label="${html(gasName(gas))} ${unit}">
+        <button type="button" data-remove aria-label="${html(gasName(gas))} satırını sil">Sil</button>
+      </div>`,
+    )
+    .join('');
+
+const readRows = (box) =>
+  Object.fromEntries(
+    [...box.querySelectorAll('.row')].map((row) => [
+      $('select', row).value,
+      Math.max(0, Number($('input', row).value) || 0),
+    ]),
+  );
+
+function fillForm() {
+  for (const name in DEFAULTS) {
+    const field = form.elements[name];
+    if (field.type === 'checkbox') field.checked = state[name];
+    else if (name === 'scrubbers')
+      field.value =
+        [...field.options].find((o) => Number(o.value) === state.scrubbers)
+          ?.value ?? '1';
+    else field.value = state[name];
+  }
+  fillRows();
+  showFields();
+}
+
+function fillRows() {
+  $('#parts').innerHTML = amountRows(state.parts, 'yüzdesi');
+  $('#stock').innerHTML = amountRows(state.stock, 'mol');
+}
+
+function showFields() {
+  for (const part of form.querySelectorAll('[data-for]'))
+    part.hidden = !part.dataset.for.split(' ').includes(state.type);
+}
+
+function readForm() {
+  for (const name in DEFAULTS) {
+    const field = form.elements[name];
+    if (field.type === 'checkbox') state[name] = field.checked;
+    else if (NUMBERS.includes(name)) state[name] = sane(name, field.value);
+    else state[name] = field.value;
+  }
+  state.parts = readRows($('#parts'));
+  state.stock = readRows($('#stock'));
+}
+
+function addRow(amounts, value) {
+  const free = Object.keys(DATA.gases).find((gas) => !(gas in amounts));
+  if (free) amounts[free] = value;
+  fillRows();
+  changed();
+}
+
+// --- Calculation ----------------------------------------------------------------------------------
+
+const environment = () => ({
+  tier: state.tier,
+  machines: state.machines,
+  tiles: state.tiles,
+  scrubbers: state.scrubbers,
+  hfr: state.hfr,
+  supermatter: state.supermatter,
+});
+
+function targetOf() {
+  if (state.type === 'crystal')
+    return { type: 'crystal', recipe: state.recipe, count: state.count };
+  if (state.type === 'gas')
+    return { type: 'gas', gas: state.gas, moles: state.moles };
+  const { parts, moles, temperature, kpa } = state;
+  return { type: 'mix', parts, moles, temperature, kpa };
+}
+
+let worker = null;
+let busy = false;
+let timer = 0;
+
+function startWorker() {
+  const source = `${$('#engine').textContent}
+    onmessage = ({ data }) => {
+      try { postMessage({ result: plan(data) }); }
+      catch (error) { postMessage({ error: String(error) }); }
+    };`;
+  const url = URL.createObjectURL(
+    new Blob([source], { type: 'text/javascript' }),
+  );
+  worker = new Worker(url);
+}
+
+function receive(request, { result, error }) {
+  busy = false;
+  $('#result').classList.remove('stale');
+  if (error) {
+    $('#status').textContent = `Hesap yarıda kaldı: ${error}`;
+    return;
+  }
+  $('#status').textContent = '';
+  shown = { request, result, choice: 0 };
+  render();
+}
+
+function calculate() {
+  const request = {
+    target: targetOf(),
+    objective: state.objective,
+    stock: state.stock,
+    env: environment(),
+  };
+  if (state.type === 'mix' && !Object.values(state.parts).some((n) => n > 0)) {
+    $('#status').textContent = 'Karışıma en az bir gaz ekle.';
+    return;
+  }
+  $('#status').textContent = 'Hesaplanıyor…';
+  $('#result').classList.add('stale');
+  // An answer to an old question is not needed anymore.
+  if (busy) {
+    worker?.terminate();
+    worker = null;
+  }
+  busy = true;
+  try {
+    if (!worker) startWorker();
+    worker.onmessage = ({ data }) => receive(request, data);
+  } catch {
+    // No workers for pages from the disk in this browser: it blocks the page for a moment then.
+    setTimeout(() => receive(request, { result: plan(request) }), 20);
+    return;
+  }
+  worker.postMessage(request);
+}
+
+function changed() {
+  readForm();
+  showFields();
+  writeHash();
+  clearTimeout(timer);
+  timer = setTimeout(calculate, 250);
+}
+
+// --- Pipes ----------------------------------------------------------------------------------------
+
+const VESSEL = 176;
+const PORT = 34;
+const LABEL = 122;
+const STORE = 132;
+const pipeWidth = (moles, most) => 4 + 11 * Math.sqrt(moles / most);
+
+/** What a stage takes and gives in all, and what it only borrows. */
+function flowsOf(step) {
+  const takes = {};
+  const gives = {};
+  const borrows = {};
+  for (const gas in step.column.net) {
+    const moles = step.column.net[gas] * step.runs;
+    if (moles < 0) takes[gas] = -moles;
+    else gives[gas] = moles;
+  }
+  for (const gas in step.left) {
+    if (takes[gas]) takes[gas] += step.left[gas];
+    else borrows[gas] = step.left[gas];
+  }
+  return { takes, gives, borrows };
+}
+
+/** Vessels and the pipes between them. Gas comes from the stage that gives most of it first. */
+function graphOf(made) {
+  const nodes = made.steps.map((step, i) => ({
+    kind: 'stage',
+    step,
+    index: i,
+    ...flowsOf(step),
+  }));
+  const links = [];
+  const goal = { kind: 'goal', takes: made.demand, gives: {}, borrows: {} };
+  const supply = {};
+  const stores = {};
+  for (const node of nodes)
+    for (const gas in node.gives)
+      supply[gas] = [...(supply[gas] ?? []), { node, moles: node.gives[gas] }];
+  for (const node of [...nodes, goal])
+    for (const [amounts, catalyst] of [
+      [node.takes, false],
+      [node.borrows, true],
+    ])
+      for (const gas in amounts) {
+        let rest = amounts[gas];
+        const sources = (supply[gas] ?? [])
+          .filter((s) => s.node !== node && s.moles > 1e-3)
+          // A pipe that goes back is only for when there is nothing earlier.
+          .sort(
+            (a, b) => (a.node.index > node.index) - (b.node.index > node.index),
+          );
+        for (const source of sources) {
+          const moles = Math.min(source.moles, rest);
+          if (moles < Math.max(amounts[gas] * 0.02, 1e-3)) continue;
+          links.push({ from: source.node, to: node, gas, moles, catalyst });
+          source.moles -= moles;
+          rest -= moles;
+        }
+        if (rest <= Math.max(amounts[gas] * 0.02, 1e-3)) continue;
+        stores[gas] ??= {
+          kind: 'store',
+          gas,
+          raw: made.raw[gas] > 0,
+          moles: 0,
+        };
+        stores[gas].moles += rest;
+        links.push({ from: stores[gas], to: node, gas, moles: rest, catalyst });
+      }
+  return { nodes: [...Object.values(stores), ...nodes, goal], links };
+}
+
+/** Puts vessels in columns. Pipes that pass a column get a place in it as well. */
+function arrangeGraph({ nodes, links }) {
+  for (const node of nodes) node.layer = 0;
+  const stages = nodes.filter((node) => node.kind !== 'store');
+  const back = (link) =>
+    link.from.kind === 'stage' &&
+    link.to.kind === 'stage' &&
+    link.from.index > link.to.index;
+  for (const node of stages) {
+    node.layer = 1;
+    for (const link of links)
+      if (link.to === node && !back(link))
+        node.layer = Math.max(node.layer, link.from.layer + 1);
+  }
+  // A tank stands right before the first vessel it feeds.
+  for (const node of nodes)
+    if (node.kind === 'store')
+      node.layer = Math.min(
+        ...links.filter((l) => l.from === node).map((l) => l.to.layer - 1),
+      );
+  const depth = Math.max(...nodes.map((node) => node.layer)) + 1;
+  const layers = Array.from({ length: depth }, () => []);
+  for (const node of nodes) {
+    const ports = Math.max(
+      links.filter((l) => l.to === node && !back(l)).length,
+      links.filter((l) => l.from === node && !back(l)).length,
+    );
+    node.height =
+      node.kind === 'store'
+        ? Math.max(48, ports * PORT)
+        : Math.max(74, ports * PORT + 12);
+    layers[node.layer].push(node);
+  }
+  const pieces = [];
+  const returns = [];
+  for (const link of links) {
+    if (back(link)) {
+      returns.push(link);
+      continue;
+    }
+    let from = link.from;
+    for (let layer = from.layer + 1; layer < link.to.layer; layer++) {
+      const pass = { kind: 'pass', layer, height: 26, link };
+      layers[layer].push(pass);
+      pieces.push({ link, from, to: pass });
+      from = pass;
+    }
+    pieces.push({ link, from, to: link.to });
+  }
+  const middle = (node) => node.y + node.height / 2;
+  const stack = (layer) => {
+    let y = 0;
+    for (const node of layer) {
+      node.y = y;
+      y += node.height + 22;
+    }
+    return y - 22;
+  };
+  const heights = layers.map(stack);
+  const height = Math.max(...heights);
+  const centre = (layer) => {
+    const offset = (height - stack(layer)) / 2;
+    for (const node of layer) node.y += offset;
+  };
+  layers.forEach(centre);
+  // Moves everything next to what it is connected to, back and forth.
+  for (let round = 0; round < 12; round++) {
+    const forward = round % 2 === 0;
+    for (const layer of forward ? layers : [...layers].reverse()) {
+      for (const node of layer) {
+        const near = pieces
+          .filter((p) => (forward ? p.to : p.from) === node)
+          .map((p) => middle(forward ? p.from : p.to));
+        node.wish = near.length
+          ? near.reduce((a, b) => a + b, 0) / near.length
+          : middle(node);
+      }
+      layer.sort((a, b) => a.wish - b.wish);
+      centre(layer);
+    }
+  }
+  // Pipes run up and down between the columns, each in its own lane.
+  const most = Math.max(...links.map((link) => link.moles), 1);
+  let x = 0;
+  layers.forEach((layer, i) => {
+    const wide = Math.max(
+      ...layer.map((node) =>
+        node.kind === 'pass' ? 0 : node.kind === 'store' ? STORE : VESSEL,
+      ),
+    );
+    for (const node of layer) {
+      node.x = x;
+      node.width =
+        node.kind === 'pass' ? wide : node.kind === 'store' ? STORE : VESSEL;
+      if (node.kind === 'store') node.x += wide - STORE;
+    }
+    x += wide;
+    const gap = pieces.filter((p) => p.from.layer === i);
+    for (const side of ['from', 'to']) {
+      const other = side === 'from' ? 'to' : 'from';
+      for (const node of new Set(gap.map((p) => p[side]))) {
+        const own = gap
+          .filter((p) => p[side] === node)
+          .sort((a, b) => middle(a[other]) - middle(b[other]));
+        own.forEach((p, n) => {
+          p[side === 'from' ? 'y1' : 'y2'] =
+            middle(node) + (n - (own.length - 1) / 2) * PORT;
+        });
+      }
+    }
+    // Pipes that go down leave last, so that they do not cross each other.
+    const down = gap.filter((p) => p.y2 > p.y1).sort((a, b) => b.y1 - a.y1);
+    const up = gap.filter((p) => p.y2 <= p.y1).sort((a, b) => a.y1 - b.y1);
+    let lane = x + 14;
+    for (const p of [...up, ...down]) {
+      p.width = pipeWidth(p.link.moles, most);
+      p.x1 = p.from.x + p.from.width;
+      p.lane = lane;
+      lane += p.width + 7;
+    }
+    if (gap.length) x = lane + LABEL;
+    for (const p of gap) p.x2 = x;
+  });
+  returns.forEach((link, i) => {
+    link.width = pipeWidth(link.moles, most);
+    link.floor = height + 34 + i * 34;
+  });
+  return {
+    nodes,
+    pieces,
+    returns,
+    width: x,
+    height: height + (returns.length ? 30 + returns.length * 34 : 0),
+  };
+}
+
+/** A pipe with round elbows through the given points. */
+function pipePath(points) {
+  let d = `M${points[0]}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i - 1];
+    const [x, y] = points[i];
+    const [nx, ny] = points[i + 1];
+    const before = Math.abs(x - px) + Math.abs(y - py);
+    const after = Math.abs(nx - x) + Math.abs(ny - y);
+    const r = Math.min(12, before / 2, after / 2);
+    if (r < 0.5) continue;
+    const from = [x - Math.sign(x - px) * r, y - Math.sign(y - py) * r];
+    const to = [x + Math.sign(nx - x) * r, y + Math.sign(ny - y) * r];
+    d += `L${from}Q${x},${y} ${to}`;
+  }
+  return `${d}L${points.at(-1)}`;
+}
+
+const drawPipe = (link, d, id, tag) => ({
+  pipe: `<g class="link${link.catalyst ? ' catalyst' : ''}" data-link="${id}" style="${colour(link.gas)}">
+    <path class="casing" d="${d}" stroke-width="${link.width + 3}"/>
+    <path class="gas" d="${d}" stroke-width="${link.width}"/>
+    <path class="flow" d="${d}"/>
+  </g>`,
+  // Names go over all the pipes.
+  tag: `<g class="link" data-link="${id}">${tag}</g>`,
+});
+
+const tagOf = (link, x, y) =>
+  `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? 'katalizör' : number(link.moles)}</text>`;
+
+function drawPipes(made) {
+  const graph = graphOf(made);
+  const { nodes, pieces, returns, width, height } = arrangeGraph(graph);
+  const { links } = graph;
+  for (const p of pieces) p.link.width = p.width;
+  const paths = links.map((link, id) => {
+    if (returns.includes(link)) {
+      const right = link.from.x + link.from.width - 24;
+      const left = link.to.x + 24;
+      const d = pipePath([
+        [right, link.from.y + link.from.height],
+        [right, link.floor],
+        [left, link.floor],
+        [left, link.to.y + link.to.height],
+      ]);
+      return drawPipe(
+        link,
+        d,
+        id,
+        tagOf(link, Math.max(left, right) - 14, link.floor),
+      );
+    }
+    const own = pieces.filter((p) => p.link === link);
+    const points = own.flatMap((p) => [
+      [p.x1, p.y1],
+      [p.lane, p.y1],
+      [p.lane, p.y2],
+      [p.x2, p.y2],
+    ]);
+    return drawPipe(
+      link,
+      pipePath(points),
+      id,
+      tagOf(link, own.at(-1).x2 - 8, own.at(-1).y2),
+    );
+  });
+  const vessels = nodes.map((node) => {
+    const { x, y, width: w, height: h } = node;
+    const near = links
+      .flatMap((l, id) => (l.from === node || l.to === node ? [id] : []))
+      .join(' ');
+    if (node.kind === 'store')
+      return `<g class="node" data-near="${near}" style="${colour(node.gas)}">
+        <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>
+        <rect class="band" x="${x + 10}" y="${y + h / 2 - 15}" width="9" height="30" rx="3"/>
+        <text class="name" x="${x + 28}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
+        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? 'stoktan' : 'başlangıç'} ${number(node.moles)}</text>
+      </g>`;
+    if (node.kind === 'goal') {
+      const wanted = Object.entries(made.demand);
+      const lines =
+        wanted.length === 1
+          ? [
+              nameOf(wanted[0][0]),
+              `${number(wanted[0][1])} ${wanted[0][0].startsWith('item:') ? 'adet' : 'mol'}`,
+            ]
+          : ['Karışım', `${number(wanted.reduce((a, [, n]) => a + n, 0))} mol`];
+      return `<g class="node goal" data-near="${near}">
+        <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+        <text class="name" x="${x + 14}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
+        <text class="detail" x="${x + 14}" y="${y + h / 2 + 15}">${lines[1]}</text>
+      </g>`;
+    }
+    const { step, index } = node;
+    const title = titleOf(step.column);
+    const words = title.split(' ');
+    let first = words.shift();
+    while (words.length && `${first} ${words[0]}`.length < 23)
+      first += ` ${words.shift()}`;
+    const top = y + h / 2 - (words.length ? 18 : 9);
+    return `<a href="#step-${index + 1}" data-step="${index + 1}"><g class="node" data-near="${near}">
+      <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+      <text class="name" x="${x + 12}" y="${top + 4}">${index + 1}. ${html(first)}</text>
+      ${words.length ? `<text class="name" x="${x + 12}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
+      <text class="detail" x="${x + 12}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
+    </g></a>`;
+  });
+  return `<div class="pipes scroll" tabindex="0" role="group" aria-label="Akış şeması">
+    <svg style="width:100%;min-width:${Math.round(width * 0.8)}px;max-width:${width + 8}px" viewBox="-4 -14 ${width + 8} ${height + 24}">
+      ${paths.map((p) => p.pipe).join('')}${paths.map((p) => p.tag).join('')}${vessels.join('')}
+    </svg>
+  </div>`;
+}
+
+function watchPipes(box) {
+  const light = (ids) => {
+    box.classList.toggle('focus', Boolean(ids));
+    for (const link of box.querySelectorAll('.link'))
+      link.classList.toggle('on', Boolean(ids?.has(link.dataset.link)));
+    for (const node of box.querySelectorAll('.node'))
+      node.classList.toggle(
+        'on',
+        Boolean(ids && node.dataset.near.split(' ').some((id) => ids.has(id))),
+      );
+  };
+  const find = (target) => {
+    const link = target.closest?.('.link');
+    if (link) return new Set([link.dataset.link]);
+    const node = target.closest?.('.node') ?? $('.node', target);
+    return node && box.contains(node)
+      ? new Set(node.dataset.near.split(' '))
+      : null;
+  };
+  box.addEventListener('pointerover', (event) =>
+    light(event.target.closest('.link, .node') ? find(event.target) : null),
+  );
+  box.addEventListener('pointerleave', () => light(null));
+  box.addEventListener('focusin', (event) =>
+    light(event.target.closest('a') ? find(event.target) : null),
+  );
+  box.addEventListener('focusout', () => light(null));
+}
+
+// --- Charts ---------------------------------------------------------------------------------------
+
+/** Moles on one tile during a batch. */
+function chartOf(step, env) {
+  const { column } = step;
+  if (column.flow || column.whole || column.ticks < 3) return null;
+  const points = [{ t: 0, moles: { ...column.start } }];
+  for (const gas in points[0].moles) points[0].moles[gas] *= step.scale;
+  replay(step, env, (tick, mix) =>
+    points.push({ t: tick / 2, moles: { ...mix.moles } }),
+  );
+  const change = (gas) =>
+    Math.abs((points.at(-1).moles[gas] ?? 0) - (points[0].moles[gas] ?? 0));
+  const gases = Object.keys({ ...points[0].moles, ...points.at(-1).moles })
+    .sort((a, b) => change(b) - change(a))
+    .slice(0, 5)
+    .filter((gas, i, all) => change(gas) > change(all[0]) * 0.03);
+  return { points, gases };
+}
+
+const BOX = {
+  width: 460,
+  height: 210,
+  left: 44,
+  right: 118,
+  top: 10,
+  bottom: 26,
+};
+
+function niceStep(most, count) {
+  const rough = most / count;
+  const size = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find((n) => n * size >= rough) * size;
+}
+
+function drawChart({ points, gases }, id) {
+  const { width, height, left, right, top, bottom } = BOX;
+  const end = points.at(-1).t;
+  const most = Math.max(
+    ...points.flatMap((p) => gases.map((gas) => p.moles[gas] ?? 0)),
+  );
+  const x = (t) => left + (t / end) * (width - left - right);
+  const y = (n) => height - bottom - (n / most) * (height - top - bottom);
+  const step = niceStep(most, 4);
+  const grid = [];
+  for (let n = 0; n <= most * 1.001; n += step)
+    grid.push(`<line class="grid" x1="${left}" x2="${width - right}" y1="${y(n)}" y2="${y(n)}"/>
+      <text x="${left - 6}" y="${y(n) + 4}" text-anchor="end">${number(n)}</text>`);
+  const every = niceStep(end, 4);
+  for (let t = 0; t <= end * 1.001; t += every)
+    grid.push(
+      `<text x="${x(t)}" y="${height - 8}" text-anchor="middle">${format(t, 1)} sn</text>`,
+    );
+  const thin = Math.max(1, Math.floor(points.length / 200));
+  const lines = gases.map((gas) => {
+    const d = points
+      .filter((_, i) => i % thin === 0 || i === points.length - 1)
+      .map((p) => `${x(p.t).toFixed(1)},${y(p.moles[gas] ?? 0).toFixed(1)}`)
+      .join('L');
+    return `<path class="line" style="${colour(gas)}" d="M${d}"/>`;
+  });
+  // Names at the ends, moved apart where lines end close to each other.
+  const labels = gases
+    .map((gas) => ({ gas, y: y(points.at(-1).moles[gas] ?? 0) + 4 }))
+    .sort((a, b) => a.y - b.y);
+  labels.forEach((label, i) => {
+    if (i) label.y = Math.max(label.y, labels[i - 1].y + 14);
+  });
+  let floor = height - bottom + 4;
+  for (const label of labels.toReversed()) {
+    label.y = Math.min(label.y, floor);
+    floor = label.y - 14;
+  }
+  const names = labels.map(
+    ({ gas, y: at }) =>
+      `<text class="end" x="${width - right + 8}" y="${at}">${html(gasName(gas))}</text>`,
+  );
+  return `<figure class="chart" data-chart="${id}">
+    <figcaption>Bir karodaki mol, parti boyunca</figcaption>
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${html(list(gases.map(gasName)))} miktarının zamanla değişimi">
+      ${grid.join('')}${lines.join('')}${names.join('')}
+      <line class="cursor" y1="${top}" y2="${height - bottom}" visibility="hidden"/>
+    </svg>
+  </figure>`;
+}
+
+function watchChart(figure, { points, gases }) {
+  const svg = $('svg', figure);
+  const cursor = $('.cursor', figure);
+  const tip = $('#tip');
+  const hide = () => {
+    tip.hidden = true;
+    cursor.setAttribute('visibility', 'hidden');
+  };
+  svg.addEventListener('pointermove', (event) => {
+    const box = svg.getBoundingClientRect();
+    const at = ((event.clientX - box.left) / box.width) * BOX.width;
+    const share = (at - BOX.left) / (BOX.width - BOX.left - BOX.right);
+    const point =
+      points[Math.round(Math.min(Math.max(share, 0), 1) * (points.length - 1))];
+    const x =
+      BOX.left +
+      (point.t / points.at(-1).t) * (BOX.width - BOX.left - BOX.right);
+    cursor.setAttribute('x1', x);
+    cursor.setAttribute('x2', x);
+    cursor.setAttribute('visibility', 'visible');
+    tip.innerHTML = `${format(point.t, 1)} sn<br>${gases
+      .map(
+        (gas) =>
+          `${dot(gas)}${html(gasName(gas))} ${number(point.moles[gas] ?? 0)}`,
+      )
+      .join('<br>')}`;
+    tip.hidden = false;
+    const wide = tip.offsetWidth;
+    tip.style.left = `${Math.min(event.clientX + 14, innerWidth - wide - 8)}px`;
+    tip.style.top = `${Math.min(event.clientY + 14, innerHeight - tip.offsetHeight - 8)}px`;
+  });
+  svg.addEventListener('pointerleave', hide);
+}
+
+// --- Stages ---------------------------------------------------------------------------------------
+
+const facts = (rows) =>
+  `<dl>${rows
+    .filter(Boolean)
+    .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
+    .join('')}</dl>`;
+
+const warning = (title, text) =>
+  `<p class="warn"><strong>${title}</strong> ${text}</p>`;
+
+function gasTable(head, rows) {
+  return `<div class="scroll"><table>
+    <thead><tr>${head.map((text) => `<th scope="col">${text}</th>`).join('')}</tr></thead>
+    <tbody>${rows
+      .map(
+        ([gas, ...cells]) =>
+          `<tr><td>${dot(gas)}${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+      )
+      .join('')}</tbody></table></div>`;
+}
+
+/** How to get to a temperature, and what to say if thermomachines cannot. */
+function heatingOf(step, env) {
+  const { column } = step;
+  const energy = Math.abs(step.heat);
+  const beyond = beyondThermomachine(column.temperature, env);
+  if (!beyond)
+    return {
+      how: `Termomakineyi ${kelvin(column.temperature)} değerine ayarla`,
+      warn: step.heatLimited
+        ? warning(
+            'Isı sınırlıyor.',
+            `Bu aşamada ${energy >= 1e6 ? `${number(energy / 1e6)} MJ` : `${number(energy / 1e3)} kJ`} ısı taşınacak. Süreyi tepkime değil ${env.machines} termomakine belirliyor, daha çok makine ya da daha iyi parça hızlandırır.`,
+          )
+        : '',
+    };
+  const { min, max } = thermomachine(env.tier);
+  if (beyond === 'cold')
+    return {
+      how: 'Uzaya açılan ısı değiştirici borularla soğut',
+      warn: warning(
+        'Termomakine bu kadar soğutamaz.',
+        `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
+      ),
+    };
+  return {
+    how: 'Yanan gazla, ısı değiştirici üzerinden ısıt',
+    warn: warning(
+      'Termomakine bu kadar ısıtamaz.',
+      `T${env.tier} parçalarla en yüksek ${kelvin(max)}. Isıyı ayrı bir yanma odasından al, karışıma oksijen kaçırma. Gereken enerji ${number(energy / 1e6)} MJ, yani kayıpsız olarak ${number(energy / D.FIRE_HYDROGEN_ENERGY_RELEASED)} mol hydrogen ya da tritium yakmaya denk. Bu yakıt hammaddeye eklenmedi.`,
+    ),
+  };
+}
+
+function mixTable(step) {
+  const { column, scale } = step;
+  const total = Object.values(column.start).reduce((a, b) => a + b, 0);
+  const gases = Object.keys({ ...column.start, ...column.end }).filter(
+    (gas) =>
+      Math.max(column.start[gas] ?? 0, column.end[gas] ?? 0) * scale > 0.005,
+  );
+  return gasTable(
+    ['Karo başına', 'Oran', 'Koyulan mol', 'Parti sonunda'],
+    gases.map((gas) => [
+      gas,
+      column.start[gas]
+        ? `%${format((column.start[gas] / total) * 100, 2)}`
+        : '',
+      column.start[gas] ? number(column.start[gas] * scale) : '',
+      number((column.end[gas] ?? 0) * scale),
+    ]),
+  );
+}
+
+function givesText(step) {
+  const { gives } = flowsOf(step);
+  const main = step.column.makes;
+  const gases = Object.keys(gives)
+    .filter((gas) => gives[gas] > 0.05)
+    .sort((a, b) => (b === main) - (a === main) || gives[b] - gives[a]);
+  return `Verir: ${gases.map((gas) => `${number(gives[gas])} ${gas.startsWith('item:') ? 'adet' : 'mol'} ${html(nameOf(gas))}`).join(', ')}`;
+}
+
+function crystalBody(step) {
+  const { recipe, band, quality, used } = crystallizer(
+    step.column.params.recipe,
+  );
+  const each = Object.entries(recipe.needs);
+  const supply = checkMix(recipe.needs, D.T20C, 500);
+  return `<div>${facts([
+    ['Tarif', html(recipe.name)],
+    [
+      'Sıcaklık',
+      band[1] === null
+        ? `${kelvin(band[0])} üstünde her sıcaklık`
+        : `${kelvin(band[0])} – ${kelvin(band[1])} arasında tut`,
+    ],
+    [
+      'Üretim',
+      `${step.batches} kez, her biri ${duration(step.column.ticks / 2)}`,
+    ],
+    ['Kalite', `${quality}/100`],
+    ['Harcanan', `Tarifteki gazın ${percent(used)} kadarı`],
+  ])}${gasTable(
+    ['Her üretim için', 'İçeride olmalı', 'Harcanan'],
+    each.map(([gas, moles]) => [gas, number(moles), number(moles * used)]),
+  )}</div>
+  <p class="notes">${
+    band[1] === null
+      ? 'Bu tarifin üst sıcaklık sınırı yok, bu yüzden kaliteyi yükselten orta bölge de yok. Gazın tamamı harcanır.'
+      : 'Bu aralık kaliteyi yükseltir. Üretim bitene kadar burada kalırsa gazın büyük kısmı içeride kalır ve sonraki üretimde kullanılır. Aralık dışında kötü sıcaklıkta gazın iki katına kadarı gider.'
+  } ${recipe.energy > 0 ? 'Üretim ısı verir, soğut.' : 'Üretim ısı emer, ısıt.'}</p>
+  ${
+    supply.stable
+      ? ''
+      : warning(
+          'Gazları besleme borusunda karıştırma.',
+          `Oda sıcaklığında tepkimeye girerler: ${html(list(supply.reactions.map((id) => DATA.reactions[id].name)))}.`,
+        )
+  }`;
+}
+
+function hfrBody(step) {
+  const {
+    fuel: id,
+    level,
+    moderator,
+    injection,
+    breeding,
+  } = step.column.params;
+  const fuel = DATA.fuels[id];
+  const minutes = (gas) => step.column.net[gas];
+  const gases = Object.keys(step.column.net).filter(
+    (gas) => Math.abs(minutes(gas)) > 0.05,
+  );
+  return `<div>${facts([
+    ['Yakıt', html(fuel.name)],
+    ['Güç seviyesi', level],
+    ['Yakıt enjeksiyonu', `${number(injection)} mol/sn`],
+    ['Isı iletkeni', '500'],
+    [
+      'Moderatör',
+      Object.keys(moderator).length
+        ? Object.keys(moderator)
+            .map(
+              (gas) =>
+                `en az ${number(moderator[gas])} mol ${html(gasName(gas))}`,
+            )
+            .join(', ')
+        : 'gerekmez',
+    ],
+    ['Bu seviyede süre', duration(step.runs * 60)],
+    ['Isınma payı', `${duration(LEVEL_SECONDS * level)} (tahmin)`],
+  ])}${gasTable(
+    ['Dakikada', 'Mol'],
+    gases.map((gas) => [
+      gas,
+      `${minutes(gas) > 0 ? '+' : ''}${number(minutes(gas))}`,
+    ]),
+  )}</div>
+  ${warning('Hızlar teorik üst sınırdır.', 'Reaktörün ısı, demir ve hasar dengesi hesaba katılmadı. Gerçek üretim daha yavaş olur.')}
+  ${
+    level < 6 && Object.keys(moderator).length
+      ? '<p class="notes">Oyun kodu 1–5. seviyelerde moderatördeki plasma, BZ ve Proto-Nitrate’i azaltmak yerine artırıyor. Hesap kodu olduğu gibi izler, bu davranış düzeltilirse sonuç değişir.</p>'
+      : ''
+  }
+  ${breeding ? '<p class="notes">Atık çıkarmayı kapalı tut: çekirdekte biriken ürün Anti-Noblium üretimini artırır. Hesap 650 mol birikmiş ürün varsayar.</p>' : ''}`;
+}
+
+function stageBody(step, env, chart, id) {
+  const { column } = step;
+  if (column.whole) return crystalBody(step);
+  const method = METHODS[column.id];
+  if (!method) return hfrBody(step);
+  const place = `${step.tiles} karo`;
+  if (method.flow) {
+    const rate = (gas) =>
+      ((column.net[gas] ?? 0) * step.runs) / (step.seconds || 1);
+    const { o2, plasma } = column.start;
+    return `<div>${facts([
+      ['Yer', `${place}, sürekli çalışır`],
+      [
+        'Odada tut',
+        `karo başına ${number(o2)} mol oksijen, ${number(plasma)} mol plasma`,
+      ],
+      ['Oran', 'Oksijen plasmanın 100 katı'],
+      [
+        'Tutuşma',
+        `En az ${kelvin(D.PLASMA_MINIMUM_BURN_TEMPERATURE)}, en iyisi ${kelvin(D.PLASMA_UPPER_TEMPERATURE)} üstü`,
+      ],
+      [
+        'Çalışırken',
+        `${kelvin(column.temperature)}, ${number(column.pressure)} kPa`,
+      ],
+      ['Süre', duration(step.seconds)],
+    ])}${gasTable(
+      ['Bütün odada', 'Saniyede mol', 'Toplam mol'],
+      Object.keys(column.net).map((gas) => [
+        gas,
+        `${rate(gas) > 0 ? '+' : ''}${number(rate(gas))}`,
+        number(column.net[gas] * step.runs),
+      ]),
+    )}</div>
+    <p class="notes">Bir scrubber hattı tritiumu, ayrı bir hat su buharını çeksin. Bir vent siphon modunda gazın kalanını alıp soğutarak odaya geri versin. ${method.note}</p>
+    ${warning('Tehlike.', method.risk)}`;
+  }
+  const { how, warn } = method.free
+    ? {
+        how: `${kelvin(column.temperature)} sıcaklıkta doldur, kendi kendine ısınır`,
+        warn: '',
+      }
+    : heatingOf(step, env);
+  const batch = column.ticks / 2;
+  return `<div>${facts([
+    ['Sıcaklık', how],
+    [
+      'Yer',
+      `${place}, ${step.batches > 1 ? `${step.batches} parti` : 'tek parti'}`,
+    ],
+    ['Dolu basınç', `${number(column.pressure * step.scale)} kPa`],
+    [
+      'Tepkime süresi',
+      column.ticks === 1
+        ? 'Anında (tek tick)'
+        : `parti başına ${duration(batch)}`,
+    ],
+    ['Toplam süre', duration(step.seconds)],
+  ])}${mixTable(step)}</div>
+  ${chart ? drawChart(chart, id) : ''}
+  <p class="notes">${method.note ?? ''}
+    ${step.interleaved ? 'Bu aşama, gazını kullandığı başka bir aşamayla dönüşümlü çalışır.' : ''}
+    ${method.jams ? 'Gazlar tam oranda biterse oyunun yuvarlama hatası tepkimeyi kilitleyebilir. Durursa gazlardan birinden birkaç mol daha ekle.' : ''}</p>
+  ${warn}${method.risk ? warning('Tehlike.', method.risk) : ''}`;
+}
+
+// --- Result ---------------------------------------------------------------------------------------
+
+function headline(target) {
+  if (target.type === 'gas')
+    return `${number(target.moles)} mol ${html(gasName(target.gas))}`;
+  if (target.type === 'mix') return `${number(target.moles)} mol karışım`;
+  const { name, amount } = DATA.recipes[target.recipe];
+  return `${target.count * amount} ${html(name)}`;
+}
+
+function failure({ failed, missing, unlocks, share, gas }, target) {
+  if (failed === 'unreachable') {
+    const names = { hfr: 'HFR', supermatter: 'supermatter arkı' };
+    const ways = unlocks.map((option) =>
+      list(Object.keys(option).map((key) => names[key])),
+    );
+    return `Bu ayarlarla ${html(list(missing.map(gasName)))} üretilemez. ${
+      ways.length
+        ? `Gereken: ${ways.join(' ya da ')}. Donanım bölümünden açabilirsin.`
+        : 'Eldeki gazlar hiçbir üretim yolunu başlatmaya yetmiyor, stoğa gaz ekle.'
+    }`;
+  }
+  if (failed === 'stock')
+    return `Eldeki gaz yetmiyor. ${gas && DATA.gases[gas] ? `İlk biten ${html(gasName(gas))}. ` : ''}${
+      share > 0.002
+        ? `Bu stokla hedefin en fazla ${percent(share)} kadarı çıkar${target.type === 'crystal' ? '' : `, yani yaklaşık ${number(share * target.moles)} mol`}.`
+        : 'Stok, en küçük partiyi bile doldurmuyor.'
+    }`;
+  return 'Bu hedef için sıfırdan başlatılabilen bir sıra bulunamadı. Stoğa başlangıç için biraz ara gaz ekle.';
+}
+
+function mixSection(target) {
+  const total = Object.values(target.parts).reduce((a, b) => a + b, 0);
+  const check = checkMix(target.parts, target.temperature, target.kpa);
+  const parts = Object.entries(target.parts).filter(([, part]) => part > 0);
+  let text;
+  if (check.stable)
+    text = `<p>${kelvin(target.temperature)} ve ${number(target.kpa)} kPa altında karışım değişmeden kalır.</p>`;
+  else {
+    const safe = safeTemperature(target.parts, target.temperature, target.kpa);
+    text = warning(
+      'Karışım bu sıcaklıkta durmaz.',
+      `${html(list(check.reactions.map((id) => DATA.reactions[id].name)))} başlar ve 5 dakikada gazın ${percent(check.changed)} kadarı değişir. ${
+        safe === null
+          ? 'Denenen hiçbir sıcaklıkta kararlı değil. Gazları ayrı sakla, kullanırken karıştır.'
+          : `${kelvin(safe)} sıcaklıkta kararlıdır.`
+      }`,
+    );
+  }
+  return `<h3>Son karışım</h3>${text}${gasTable(
+    ['Gaz', 'Oran', 'Mol'],
+    parts.map(([gas, part]) => [
+      gas,
+      `%${format((part / total) * 100, 2)}`,
+      number((part / total) * target.moles),
+    ]),
+  )}`;
+}
+
+function rawSection(made, stock) {
+  const raws = Object.keys(made.raw).filter((gas) => made.raw[gas] > 0.005);
+  const others = Object.keys(made.left).filter(
+    (gas) => !raws.includes(gas) && made.left[gas] > 0.5,
+  );
+  return `<h3>Stoktan alınacaklar</h3>${gasTable(
+    ['Gaz', 'Al', 'Sonunda geri kalan', 'Harcanan', 'Stoktaki payı'],
+    raws.map((gas) => {
+      const back = Math.min(made.left[gas] ?? 0, made.raw[gas]);
+      return [
+        gas,
+        number(made.raw[gas]),
+        number(back),
+        number(made.raw[gas] - back),
+        percent(made.raw[gas] / stock[gas]),
+      ];
+    }),
+  )}${
+    others.length
+      ? `<p>Ayrıca elinde kalır: ${others.map((gas) => `${number(made.left[gas])} mol ${html(nameOf(gas))}`).join(', ')}.</p>`
+      : ''
+  }`;
+}
+
+function starterSection(made, env) {
+  if (!made.starters.length) return '';
+  const items = made.starters.map(({ gas, moles, steps }) => {
+    const lines = steps.map((step) => {
+      const { column } = step;
+      const fill = Object.entries(column.start)
+        .map(([g, n]) => `${number(n * step.scale)} mol ${html(gasName(g))}`)
+        .join(' + ');
+      const place = column.flow
+        ? `${step.tiles} karo, ${duration(step.seconds)} sürekli`
+        : `${step.tiles} karo${step.batches > 1 ? `, ${step.batches} parti` : ''}, ${column.ticks === 1 ? 'anında biter' : duration(column.ticks / 2)}`;
+      const beyond =
+        column.flow || METHODS[column.id]?.free
+          ? null
+          : beyondThermomachine(column.temperature, env);
+      return `<li>${html(titleOf(column))}: karo başına ${fill}. ${column.flow ? '' : `${kelvin(column.temperature)}${beyond ? ' (termomakine sınırı dışında)' : ''}, `}${place}.</li>`;
+    });
+    return `<p>Önce ${number(moles)} mol ${html(gasName(gas))}:</p><ol>${lines.join('')}</ol>`;
+  });
+  return `<h3>Döngüyü başlatmak için</h3>
+    <p class="lead">Bazı aşamalar, kendi zincirlerinden çıkan bir gaza baştan ihtiyaç duyar. İlk miktarı böyle üret.</p>${items.join('')}`;
+}
+
+/** What sets another plan apart from the first one. */
+function difference(item, main) {
+  const name = (family) => {
+    const [, fuel, level] = family.split(':');
+    return level
+      ? `HFR ${level}. seviye (${DATA.fuels[fuel].name.replace(' fuel', '')})`
+      : family;
+  };
+  const without = [...main.families].filter(
+    (family) => !item.families.has(family),
+  );
+  const added = [...item.families].filter(
+    (family) => !main.families.has(family),
+  );
+  if (item.avoided && without.includes(item.avoided))
+    return `${name(item.avoided)} olmadan`;
+  if (without.length) return `${name(without[0])} olmadan`;
+  return added.length ? `${name(added[0])} ile` : 'Başka koşullarla';
+}
+
+function render() {
+  const { request, result, choice } = shown;
+  const { target, env, stock } = request;
+  const box = $('#result');
+  if (result.failed) {
+    box.innerHTML = `<h2>${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
+    return;
+  }
+  const plans = [result.main, ...result.alternatives];
+  const made = plans[choice];
+  const charts = made.steps.map((step) => chartOf(step, env));
+  const used = Object.values(made.raw).reduce((a, b) => a + b, 0);
+  const lead = made.steps.length
+    ? `${made.steps.length} aşama, yaklaşık ${duration(made.seconds)}. Stoktan toplam ${number(used)} mol gaz alınır.`
+    : 'Hepsi stokta var, üretmeye gerek yok.';
+  const button = (
+    item,
+    i,
+  ) => `<button type="button" data-plan="${i}" aria-pressed="${i === choice}">
+      ${i === 0 ? 'Önerilen plan' : html(difference(item, plans[0]))}
+      <small>${duration(item.seconds)}, stokun ${percent(item.rawShare)} kadarı</small>
+    </button>`;
+  box.innerHTML = `
+    <h2>${headline(target)}</h2>
+    <p class="lead">${lead}</p>
+    ${plans.length > 1 ? `<div class="plans">${plans.map(button).join('')}</div>` : ''}
+    ${made.steps.length ? drawPipes(made) : ''}
+    ${target.type === 'mix' ? mixSection(target) : ''}
+    ${rawSection(made, stock)}
+    ${starterSection(made, env)}
+    ${
+      made.steps.length
+        ? `<h3>Aşamalar</h3><ol class="steps">${made.steps
+            .map(
+              (step, i) => `<li class="step" id="step-${i + 1}">
+          <div class="number">${i + 1}</div>
+          <div class="body"><header><h4>${html(titleOf(step.column))}</h4><p class="gives">${givesText(step)}</p></header>
+          ${stageBody(step, env, charts[i], i)}</div></li>`,
+            )
+            .join('')}</ol>
+      <h3>Bu sayılar neyi varsayar?</h3>
+      <p class="lead">Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.</p>`
+        : ''
+    }`;
+  const pipes = $('.pipes', box);
+  if (pipes) watchPipes(pipes);
+  for (const figure of box.querySelectorAll('[data-chart]'))
+    watchChart(figure, charts[figure.dataset.chart]);
+}
+
+// --- Start ----------------------------------------------------------------------------------------
+
+form.elements.gas.innerHTML = gasOptions();
+form.elements.recipe.innerHTML = Object.entries(DATA.recipes)
+  .map(([id, { name }]) => `<option value="${id}">${html(name)}</option>`)
+  .join('');
+
+form.addEventListener('submit', (event) => event.preventDefault());
+form.addEventListener('input', changed);
+form.addEventListener('click', ({ target }) => {
+  if (target.id === 'add-part') addRow(state.parts, 10);
+  else if (target.id === 'add-stock') addRow(state.stock, 1000);
+  else if (target.id === 'reset-stock') {
+    state.stock = tankStock();
+    fillRows();
+    changed();
+  } else if (target.dataset.remove !== undefined) {
+    target.closest('.row').remove();
+    changed();
+  }
+});
+$('#result').addEventListener('click', (event) => {
+  const choice = event.target.closest('[data-plan]');
+  const step = event.target.closest('[data-step]');
+  if (choice) {
+    shown.choice = Number(choice.dataset.plan);
+    render();
+    $(`[data-plan="${shown.choice}"]`).focus();
+  } else if (step) {
+    // The hash has the settings, so jump without it.
+    event.preventDefault();
+    $(`#step-${step.dataset.step}`).scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    });
+  }
+});
+addEventListener('hashchange', () => {
+  readHash();
+  fillForm();
+  calculate();
+});
+readHash();
+fillForm();
+calculate();

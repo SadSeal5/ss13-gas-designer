@@ -1,0 +1,8 @@
+{
+	"name": "gas-designer",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"test": "node --test \"test/*.test.js\""
+	}
+}

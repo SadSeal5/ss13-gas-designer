@@ -1,0 +1,575 @@
+:root {
+	color-scheme: light dark;
+	--hull: light-dark(#d9e3e6, #0f1e25);
+	--plate: light-dark(#f4f8f9, #182b34);
+	--ink: light-dark(#10252e, #e4eff2);
+	--soft: light-dark(#4a626c, #9db4bd);
+	--seam: light-dark(#b4c5cb, #33505c);
+	--yellow: #f5bd1f;
+	--blue: light-dark(#0a6484, #6cc3e2);
+	--alarm: light-dark(#a3260f, #ff9c80);
+	--low: 0.42;
+	--high: 0.6;
+	font-family: Bahnschrift, "DIN Alternate", "Barlow", "Segoe UI", sans-serif;
+	font-size: 16px;
+	line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--low: 0.66;
+		--high: 0.86;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--hull);
+	color: var(--ink);
+}
+
+.layout {
+	display: grid;
+	grid-template-columns: 20rem minmax(0, 1fr);
+	min-height: 100vh;
+}
+
+.rail {
+	background: var(--plate);
+	border-right: 6px solid var(--yellow);
+	padding: 1.25rem 1.25rem 3rem;
+}
+
+h1 {
+	margin: 0 0 1.25rem;
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+
+h2 {
+	margin: 0;
+	font-size: clamp(2rem, 5vw, 3.25rem);
+	font-weight: 300;
+	line-height: 1.05;
+}
+
+h3 {
+	margin: 2.5rem 0 0.75rem;
+	font-size: 1.375rem;
+	font-weight: 400;
+}
+
+h4 {
+	margin: 0;
+	font-size: 1.125rem;
+	font-weight: 600;
+}
+
+fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+legend {
+	padding: 0 0 0.375rem;
+	color: var(--soft);
+}
+
+.kinds {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.kinds legend {
+	grid-column: 1 / -1;
+}
+
+.kinds input {
+	position: absolute;
+	opacity: 0;
+}
+
+.kinds span {
+	display: block;
+	padding: 0.5rem 0;
+	border-bottom: 3px solid var(--seam);
+	text-align: center;
+	cursor: pointer;
+}
+
+.kinds input:checked + span {
+	border-color: var(--yellow);
+	font-weight: 600;
+}
+
+.kinds input:focus-visible + span {
+	outline: 2px solid var(--blue);
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-items: end;
+	gap: 0.75rem;
+	margin-top: 0.75rem;
+}
+
+.fields[hidden] {
+	display: none;
+}
+
+.fields label,
+.fields .wide {
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.wide {
+	grid-column: 1 / -1;
+}
+
+input[type="number"],
+select {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	margin-top: 0.125rem;
+	padding: 0.4375rem 0.5rem;
+	border: 1px solid var(--seam);
+	border-radius: 3px;
+	background: var(--hull);
+	color: var(--ink);
+	font: inherit;
+	font-size: 1rem;
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.check input {
+	width: 1.125rem;
+	height: 1.125rem;
+	margin: 0;
+	accent-color: var(--blue);
+}
+
+button {
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--seam);
+	border-radius: 3px;
+	background: none;
+	color: var(--blue);
+	font: inherit;
+	cursor: pointer;
+}
+
+button:hover {
+	border-color: var(--blue);
+}
+
+:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+
+a {
+	color: var(--blue);
+}
+
+details {
+	margin-top: 1.25rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--seam);
+}
+
+summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.rows {
+	display: grid;
+	gap: 0.375rem;
+	margin: 0.5rem 0;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 6rem auto;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.row button {
+	padding: 0.375rem 0.5rem;
+}
+
+.hint {
+	margin: 0.5rem 0 0;
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+main {
+	width: 100%;
+	max-width: 90rem;
+	min-width: 0;
+	padding: 2rem clamp(1rem, 3vw, 2.5rem) 5rem;
+}
+
+#status {
+	min-height: 1.5rem;
+	margin: 0;
+	color: var(--soft);
+}
+
+#result.stale {
+	opacity: 0.45;
+}
+
+.lead {
+	max-width: 44rem;
+	margin: 0.75rem 0 0;
+	font-size: 1.125rem;
+}
+
+.plans {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.5rem;
+	margin-top: 1.5rem;
+	border-bottom: 1px solid var(--seam);
+}
+
+.plans button {
+	margin-bottom: -1px;
+	padding: 0.5rem 0;
+	border: 0;
+	border-bottom: 4px solid transparent;
+	border-radius: 0;
+	color: var(--ink);
+	text-align: left;
+}
+
+.plans button[aria-pressed="true"] {
+	border-color: var(--yellow);
+}
+
+.plans small {
+	display: block;
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.scroll {
+	overflow-x: auto;
+}
+
+/* The pipes */
+.pipes {
+	margin-top: 1.5rem;
+}
+
+.pipes svg {
+	display: block;
+}
+
+.pipes .casing {
+	fill: none;
+	stroke: var(--ink);
+	stroke-linejoin: round;
+}
+
+.pipes .gas {
+	fill: none;
+	stroke: var(--gas);
+	stroke-linejoin: round;
+}
+
+.pipes .catalyst .gas {
+	stroke-dasharray: 6 5;
+}
+
+.pipes .flow {
+	fill: none;
+	stroke: var(--ink);
+	stroke-dasharray: 2 16;
+	stroke-linecap: round;
+	stroke-width: 2.5;
+	opacity: 0;
+}
+
+.pipes .on .flow {
+	opacity: 0.75;
+	animation: flow 0.9s linear infinite;
+}
+
+@keyframes flow {
+	to {
+		stroke-dashoffset: -18;
+	}
+}
+
+.pipes.focus .link:not(.on),
+.pipes.focus .node:not(.on) {
+	opacity: 0.22;
+}
+
+.pipes .vessel {
+	fill: var(--plate);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+
+.pipes .goal .vessel {
+	stroke: var(--yellow);
+	stroke-width: 4;
+}
+
+.pipes .band {
+	fill: var(--gas);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+
+.pipes text {
+	fill: var(--ink);
+	font-size: 13px;
+}
+
+.pipes .name {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pipes .detail {
+	fill: var(--soft);
+}
+
+.pipes .tag {
+	paint-order: stroke;
+	stroke: var(--hull);
+	stroke-width: 4px;
+	stroke-linejoin: round;
+}
+
+.pipes a {
+	cursor: pointer;
+}
+
+/* Stages */
+.steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	display: grid;
+	grid-template-columns: 2.75rem minmax(0, 1fr);
+	padding: 1.5rem 0;
+	border-top: 1px solid var(--seam);
+	scroll-margin-top: 1rem;
+}
+
+.number {
+	font-size: 1.75rem;
+	font-weight: 300;
+	line-height: 1;
+}
+
+.body {
+	display: grid;
+	grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+	gap: 0 2.5rem;
+}
+
+.body > header {
+	grid-column: 1 / -1;
+	margin-bottom: 0.75rem;
+}
+
+.body p {
+	max-width: 44rem;
+	margin: 0.25rem 0 0;
+}
+
+.gives {
+	color: var(--soft);
+}
+
+dl {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.25rem 1rem;
+	margin: 0;
+}
+
+dt {
+	color: var(--soft);
+}
+
+dd {
+	margin: 0;
+}
+
+table {
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.body table {
+	margin-top: 0.75rem;
+}
+
+th,
+td {
+	padding: 0.25rem 1.25rem 0.25rem 0;
+	text-align: right;
+	white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+	text-align: left;
+}
+
+th:last-child,
+td:last-child {
+	padding-right: 0;
+}
+
+thead th {
+	color: var(--soft);
+	font-weight: 400;
+}
+
+tbody tr {
+	border-top: 1px solid var(--seam);
+}
+
+.dot {
+	display: inline-block;
+	width: 0.75rem;
+	height: 0.75rem;
+	margin-right: 0.5rem;
+	border: 1px solid var(--ink);
+	border-radius: 50%;
+	background: var(--gas);
+}
+
+.warn {
+	grid-column: 1 / -1;
+	max-width: 44rem;
+	padding: 0.5rem 0 0 1.75rem;
+	background:
+		linear-gradient(var(--alarm), var(--alarm)) 0 0.875rem / 1rem 0.25rem
+		no-repeat;
+}
+
+.warn strong {
+	color: var(--alarm);
+}
+
+.notes {
+	grid-column: 1 / -1;
+}
+
+.chart {
+	margin: 0;
+}
+
+.chart figcaption {
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.chart svg {
+	display: block;
+	width: 100%;
+	touch-action: pan-y;
+}
+
+.chart text {
+	fill: var(--soft);
+	font-size: 12px;
+}
+
+.chart .end {
+	fill: var(--ink);
+}
+
+.chart .grid {
+	stroke: var(--seam);
+}
+
+.chart .line {
+	fill: none;
+	stroke: oklch(from var(--gas) clamp(var(--low), l, var(--high)) c h);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+
+.chart .cursor {
+	stroke: var(--ink);
+}
+
+#tip {
+	position: fixed;
+	z-index: 2;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--ink);
+	border-radius: 3px;
+	background: var(--plate);
+	font-size: 0.875rem;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+#tip[hidden] {
+	display: none;
+}
+
+@media (max-width: 60rem) {
+	.layout {
+		display: block;
+	}
+
+	.rail {
+		padding-bottom: 1.25rem;
+		border-right: 0;
+		border-bottom: 6px solid var(--yellow);
+	}
+
+	.body {
+		display: block;
+	}
+
+	.chart {
+		margin-top: 1rem;
+	}
+}
+
+@media (max-width: 34rem) {
+	.step {
+		display: block;
+	}
+
+	.number {
+		margin-bottom: 0.25rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pipes .on .flow {
+		animation: none;
+	}
+}

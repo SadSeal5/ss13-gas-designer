@@ -1,0 +1,5118 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gas Designer</title>
+<meta name="description" content="Space Station 13 atmos gazlarını, karışımlarını ve kristalizör ürünlerini üretmenin en verimli yolunu bulur.">
+<style>
+:root {
+	color-scheme: light dark;
+	--hull: light-dark(#d9e3e6, #0f1e25);
+	--plate: light-dark(#f4f8f9, #182b34);
+	--ink: light-dark(#10252e, #e4eff2);
+	--soft: light-dark(#4a626c, #9db4bd);
+	--seam: light-dark(#b4c5cb, #33505c);
+	--yellow: #f5bd1f;
+	--blue: light-dark(#0a6484, #6cc3e2);
+	--alarm: light-dark(#a3260f, #ff9c80);
+	--low: 0.42;
+	--high: 0.6;
+	font-family: Bahnschrift, "DIN Alternate", "Barlow", "Segoe UI", sans-serif;
+	font-size: 16px;
+	line-height: 1.45;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--low: 0.66;
+		--high: 0.86;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--hull);
+	color: var(--ink);
+}
+
+.layout {
+	display: grid;
+	grid-template-columns: 20rem minmax(0, 1fr);
+	min-height: 100vh;
+}
+
+.rail {
+	background: var(--plate);
+	border-right: 6px solid var(--yellow);
+	padding: 1.25rem 1.25rem 3rem;
+}
+
+h1 {
+	margin: 0 0 1.25rem;
+	font-size: 1.25rem;
+	font-weight: 600;
+}
+
+h2 {
+	margin: 0;
+	font-size: clamp(2rem, 5vw, 3.25rem);
+	font-weight: 300;
+	line-height: 1.05;
+}
+
+h3 {
+	margin: 2.5rem 0 0.75rem;
+	font-size: 1.375rem;
+	font-weight: 400;
+}
+
+h4 {
+	margin: 0;
+	font-size: 1.125rem;
+	font-weight: 600;
+}
+
+fieldset {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+legend {
+	padding: 0 0 0.375rem;
+	color: var(--soft);
+}
+
+.kinds {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+}
+
+.kinds legend {
+	grid-column: 1 / -1;
+}
+
+.kinds input {
+	position: absolute;
+	opacity: 0;
+}
+
+.kinds span {
+	display: block;
+	padding: 0.5rem 0;
+	border-bottom: 3px solid var(--seam);
+	text-align: center;
+	cursor: pointer;
+}
+
+.kinds input:checked + span {
+	border-color: var(--yellow);
+	font-weight: 600;
+}
+
+.kinds input:focus-visible + span {
+	outline: 2px solid var(--blue);
+}
+
+.fields {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-items: end;
+	gap: 0.75rem;
+	margin-top: 0.75rem;
+}
+
+.fields[hidden] {
+	display: none;
+}
+
+.fields label,
+.fields .wide {
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.wide {
+	grid-column: 1 / -1;
+}
+
+input[type="number"],
+select {
+	display: block;
+	width: 100%;
+	min-width: 0;
+	margin-top: 0.125rem;
+	padding: 0.4375rem 0.5rem;
+	border: 1px solid var(--seam);
+	border-radius: 3px;
+	background: var(--hull);
+	color: var(--ink);
+	font: inherit;
+	font-size: 1rem;
+}
+
+.check {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.check input {
+	width: 1.125rem;
+	height: 1.125rem;
+	margin: 0;
+	accent-color: var(--blue);
+}
+
+button {
+	padding: 0.375rem 0.75rem;
+	border: 1px solid var(--seam);
+	border-radius: 3px;
+	background: none;
+	color: var(--blue);
+	font: inherit;
+	cursor: pointer;
+}
+
+button:hover {
+	border-color: var(--blue);
+}
+
+:focus-visible {
+	outline: 2px solid var(--blue);
+	outline-offset: 2px;
+}
+
+a {
+	color: var(--blue);
+}
+
+details {
+	margin-top: 1.25rem;
+	padding-top: 0.75rem;
+	border-top: 1px solid var(--seam);
+}
+
+summary {
+	cursor: pointer;
+	font-weight: 600;
+}
+
+.rows {
+	display: grid;
+	gap: 0.375rem;
+	margin: 0.5rem 0;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 6rem auto;
+	align-items: center;
+	gap: 0.375rem;
+}
+
+.row button {
+	padding: 0.375rem 0.5rem;
+}
+
+.hint {
+	margin: 0.5rem 0 0;
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+main {
+	width: 100%;
+	max-width: 90rem;
+	min-width: 0;
+	padding: 2rem clamp(1rem, 3vw, 2.5rem) 5rem;
+}
+
+#status {
+	min-height: 1.5rem;
+	margin: 0;
+	color: var(--soft);
+}
+
+#result.stale {
+	opacity: 0.45;
+}
+
+.lead {
+	max-width: 44rem;
+	margin: 0.75rem 0 0;
+	font-size: 1.125rem;
+}
+
+.plans {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 1.5rem;
+	margin-top: 1.5rem;
+	border-bottom: 1px solid var(--seam);
+}
+
+.plans button {
+	margin-bottom: -1px;
+	padding: 0.5rem 0;
+	border: 0;
+	border-bottom: 4px solid transparent;
+	border-radius: 0;
+	color: var(--ink);
+	text-align: left;
+}
+
+.plans button[aria-pressed="true"] {
+	border-color: var(--yellow);
+}
+
+.plans small {
+	display: block;
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.scroll {
+	overflow-x: auto;
+}
+
+/* The pipes */
+.pipes {
+	margin-top: 1.5rem;
+}
+
+.pipes svg {
+	display: block;
+}
+
+.pipes .casing {
+	fill: none;
+	stroke: var(--ink);
+	stroke-linejoin: round;
+}
+
+.pipes .gas {
+	fill: none;
+	stroke: var(--gas);
+	stroke-linejoin: round;
+}
+
+.pipes .catalyst .gas {
+	stroke-dasharray: 6 5;
+}
+
+.pipes .flow {
+	fill: none;
+	stroke: var(--ink);
+	stroke-dasharray: 2 16;
+	stroke-linecap: round;
+	stroke-width: 2.5;
+	opacity: 0;
+}
+
+.pipes .on .flow {
+	opacity: 0.75;
+	animation: flow 0.9s linear infinite;
+}
+
+@keyframes flow {
+	to {
+		stroke-dashoffset: -18;
+	}
+}
+
+.pipes.focus .link:not(.on),
+.pipes.focus .node:not(.on) {
+	opacity: 0.22;
+}
+
+.pipes .vessel {
+	fill: var(--plate);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+
+.pipes .goal .vessel {
+	stroke: var(--yellow);
+	stroke-width: 4;
+}
+
+.pipes .band {
+	fill: var(--gas);
+	stroke: var(--ink);
+	stroke-width: 1.5;
+}
+
+.pipes text {
+	fill: var(--ink);
+	font-size: 13px;
+}
+
+.pipes .name {
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pipes .detail {
+	fill: var(--soft);
+}
+
+.pipes .tag {
+	paint-order: stroke;
+	stroke: var(--hull);
+	stroke-width: 4px;
+	stroke-linejoin: round;
+}
+
+.pipes a {
+	cursor: pointer;
+}
+
+/* Stages */
+.steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.step {
+	display: grid;
+	grid-template-columns: 2.75rem minmax(0, 1fr);
+	padding: 1.5rem 0;
+	border-top: 1px solid var(--seam);
+	scroll-margin-top: 1rem;
+}
+
+.number {
+	font-size: 1.75rem;
+	font-weight: 300;
+	line-height: 1;
+}
+
+.body {
+	display: grid;
+	grid-template-columns: minmax(0, 30rem) minmax(0, 1fr);
+	gap: 0 2.5rem;
+}
+
+.body > header {
+	grid-column: 1 / -1;
+	margin-bottom: 0.75rem;
+}
+
+.body p {
+	max-width: 44rem;
+	margin: 0.25rem 0 0;
+}
+
+.gives {
+	color: var(--soft);
+}
+
+dl {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0.25rem 1rem;
+	margin: 0;
+}
+
+dt {
+	color: var(--soft);
+}
+
+dd {
+	margin: 0;
+}
+
+table {
+	border-collapse: collapse;
+	font-variant-numeric: tabular-nums;
+}
+
+.body table {
+	margin-top: 0.75rem;
+}
+
+th,
+td {
+	padding: 0.25rem 1.25rem 0.25rem 0;
+	text-align: right;
+	white-space: nowrap;
+}
+
+th:first-child,
+td:first-child {
+	text-align: left;
+}
+
+th:last-child,
+td:last-child {
+	padding-right: 0;
+}
+
+thead th {
+	color: var(--soft);
+	font-weight: 400;
+}
+
+tbody tr {
+	border-top: 1px solid var(--seam);
+}
+
+.dot {
+	display: inline-block;
+	width: 0.75rem;
+	height: 0.75rem;
+	margin-right: 0.5rem;
+	border: 1px solid var(--ink);
+	border-radius: 50%;
+	background: var(--gas);
+}
+
+.warn {
+	grid-column: 1 / -1;
+	max-width: 44rem;
+	padding: 0.5rem 0 0 1.75rem;
+	background:
+		linear-gradient(var(--alarm), var(--alarm)) 0 0.875rem / 1rem 0.25rem
+		no-repeat;
+}
+
+.warn strong {
+	color: var(--alarm);
+}
+
+.notes {
+	grid-column: 1 / -1;
+}
+
+.chart {
+	margin: 0;
+}
+
+.chart figcaption {
+	color: var(--soft);
+	font-size: 0.875rem;
+}
+
+.chart svg {
+	display: block;
+	width: 100%;
+	touch-action: pan-y;
+}
+
+.chart text {
+	fill: var(--soft);
+	font-size: 12px;
+}
+
+.chart .end {
+	fill: var(--ink);
+}
+
+.chart .grid {
+	stroke: var(--seam);
+}
+
+.chart .line {
+	fill: none;
+	stroke: oklch(from var(--gas) clamp(var(--low), l, var(--high)) c h);
+	stroke-width: 2;
+	stroke-linejoin: round;
+}
+
+.chart .cursor {
+	stroke: var(--ink);
+}
+
+#tip {
+	position: fixed;
+	z-index: 2;
+	padding: 0.5rem 0.75rem;
+	border: 1px solid var(--ink);
+	border-radius: 3px;
+	background: var(--plate);
+	font-size: 0.875rem;
+	font-variant-numeric: tabular-nums;
+	pointer-events: none;
+}
+
+#tip[hidden] {
+	display: none;
+}
+
+@media (max-width: 60rem) {
+	.layout {
+		display: block;
+	}
+
+	.rail {
+		padding-bottom: 1.25rem;
+		border-right: 0;
+		border-bottom: 6px solid var(--yellow);
+	}
+
+	.body {
+		display: block;
+	}
+
+	.chart {
+		margin-top: 1rem;
+	}
+}
+
+@media (max-width: 34rem) {
+	.step {
+		display: block;
+	}
+
+	.number {
+		margin-bottom: 0.25rem;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pipes .on .flow {
+		animation: none;
+	}
+}
+</style>
+</head>
+<body>
+<div class="layout">
+  <form class="rail" id="form" autocomplete="off">
+    <h1>Gas Designer</h1>
+    <fieldset class="kinds">
+      <legend>Ne üretilecek?</legend>
+      <label><input type="radio" name="type" value="gas"><span>Tek gaz</span></label>
+      <label><input type="radio" name="type" value="mix"><span>Karışım</span></label>
+      <label><input type="radio" name="type" value="crystal"><span>Kristal</span></label>
+    </fieldset>
+    <div data-for="gas" class="fields">
+      <label class="wide">Gaz <select name="gas"></select></label>
+    </div>
+    <div data-for="mix" class="fields">
+      <div class="wide">
+        <div id="parts" class="rows"></div>
+        <button type="button" id="add-part">Gaz ekle</button>
+      </div>
+      <label>Sıcaklık (K) <input type="number" name="temperature" min="3" step="any"></label>
+      <label>Basınç (kPa) <input type="number" name="kpa" min="1" step="any"></label>
+    </div>
+    <div data-for="gas mix" class="fields">
+      <label class="wide">Toplam mol <input type="number" name="moles" min="1" step="any"></label>
+    </div>
+    <div data-for="crystal" class="fields">
+      <label class="wide">Ürün <select name="recipe"></select></label>
+      <label class="wide">Kaç kez üretilecek <input type="number" name="count" min="1" step="1"></label>
+    </div>
+    <div class="fields">
+      <label class="wide">Öncelik
+        <select name="objective">
+          <option value="raw">En az hammadde</option>
+          <option value="time">En hızlı</option>
+          <option value="balanced">Dengeli</option>
+        </select>
+      </label>
+    </div>
+    <details open>
+      <summary>Donanım</summary>
+      <div class="fields">
+        <label>Parça seviyesi
+          <select name="tier"><option value="1">T1</option><option value="2">T2</option><option value="3">T3</option><option value="4">T4</option></select>
+        </label>
+        <label>Termomakine <input type="number" name="machines" min="1" max="20" step="1"></label>
+        <label>Oda (karo) <input type="number" name="tiles" min="1" max="200" step="1"></label>
+        <label>Yakma odası scrubber’ı
+          <select name="scrubbers">
+            <option value="0.111">9 karoda 1</option><option value="0.333">3 karoda 1</option><option value="1">Her karoda 1</option><option value="2">Her karoda 2</option>
+          </select>
+        </label>
+        <label class="wide check"><input type="checkbox" name="hfr"> HFR kullanılabilir</label>
+        <label class="wide check"><input type="checkbox" name="supermatter"> Supermatter arkı kullanılabilir</label>
+      </div>
+    </details>
+    <details>
+      <summary>Eldeki gaz (mol)</summary>
+      <p class="hint">Başlangıç değerleri MetaStation tanklarıdır.</p>
+      <div id="stock" class="rows"></div>
+      <button type="button" id="add-stock">Gaz ekle</button>
+      <button type="button" id="reset-stock">Tanklara dön</button>
+    </details>
+    <p class="hint"><a href="https://github.com/SadSeal5/ss13-gas-designer">Kaynak kod</a> (AGPL-3.0)</p>
+  </form>
+  <main>
+    <p id="status" role="status"></p>
+    <div id="result"></div>
+  </main>
+</div>
+<div id="tip" role="tooltip" hidden></div>
+<script id="engine">
+// Written by build.py, do not edit.
+const DATA = {
+  "defines": {
+    "ANTINOBLIUM_CONVERSION_DIVISOR": 90,
+    "BZ_FORMATION_ENERGY": 80000,
+    "CELL_VOLUME": 2500,
+    "CRITICAL_POWER_PENALTY_THRESHOLD": 9000,
+    "FIRE_FREON_ENERGY_CONSUMED": 300000.0,
+    "FIRE_HYDROGEN_BURN_RATE_DELTA": 2,
+    "FIRE_HYDROGEN_ENERGY_RELEASED": 2800000.0,
+    "FIRE_MINIMUM_TEMPERATURE_TO_EXIST": 373.15,
+    "FIRE_PLASMA_ENERGY_RELEASED": 3000000.0,
+    "FREON_BURN_RATE_DELTA": 4,
+    "FREON_LOWER_TEMPERATURE": 60,
+    "FREON_MAXIMUM_BURN_TEMPERATURE": 283,
+    "FREON_OXYGEN_FULLBURN": 10,
+    "FREON_TERMINAL_TEMPERATURE": 20,
+    "HALON_COMBUSTION_ENERGY": 2500,
+    "HALON_COMBUSTION_TEMPERATURE_SCALE": 3731.5,
+    "HALON_FORMATION_ENERGY": 91232.1,
+    "HEALIUM_FORMATION_ENERGY": 9000,
+    "HYDROGEN_OXYGEN_FULLBURN": 10,
+    "MAX_DEVIATION_RATE": 1.1,
+    "MAX_OUTPUT_PRESSURE": 4500,
+    "MAX_TRANSFER_RATE": 200,
+    "MIASTER_STERILIZATION_ENERGY": 0.002,
+    "MIASTER_STERILIZATION_MAX_HUMIDITY": 0.1,
+    "MIASTER_STERILIZATION_RATE_BASE": 20,
+    "MIASTER_STERILIZATION_RATE_SCALE": 20,
+    "MIASTER_STERILIZATION_TEMP": 443.15,
+    "MINIMUM_HEAT_CAPACITY": 0.0003,
+    "MINIMUM_MOLE_COUNT": 0.01,
+    "MIN_DEVIATION_RATE": 0.9,
+    "MIN_PROGRESS_AMOUNT": 3,
+    "MOLAR_ACCURACY": 0.0001,
+    "MOLES_GAS_VISIBLE": 0.25,
+    "N2O_DECOMPOSITION_ENERGY": 200000,
+    "N2O_DECOMPOSITION_MAX_SCALE_TEMP": 100000,
+    "N2O_DECOMPOSITION_MIN_SCALE_TEMP": 0,
+    "N2O_DECOMPOSITION_RATE_DIVISOR": 2,
+    "N2O_DECOMPOSITION_SCALE_DIVISOR": -2500000000.0,
+    "N2O_FORMATION_ENERGY": 10000,
+    "NITRIUM_DECOMPOSITION_ENERGY": 30000,
+    "NITRIUM_DECOMPOSITION_TEMP_DIVISOR": 2985.2,
+    "NITRIUM_FORMATION_ENERGY": 100000,
+    "NITRIUM_FORMATION_TEMP_DIVISOR": 2985.2,
+    "NOBLIUM_FORMATION_ENERGY": 20000000.0,
+    "OXYGEN_BURN_RATIO_BASE": 1.4,
+    "PLASMA_BURN_RATE_DELTA": 9,
+    "PLASMA_MINIMUM_BURN_TEMPERATURE": 373.15,
+    "PLASMA_OXYGEN_FULLBURN": 10,
+    "PLASMA_UPPER_TEMPERATURE": 1643.15,
+    "PLUOXIUM_FORMATION_ENERGY": 250,
+    "PLUOXIUM_FORMATION_MAX_RATE": 5,
+    "PN_BZASE_ENERGY": 60000,
+    "PN_FORMATION_ENERGY": 650,
+    "PN_HYDROGEN_CONVERSION_ENERGY": 2500,
+    "PN_HYDROGEN_CONVERSION_MAX_RATE": 5,
+    "PN_TRITIUM_CONVERSION_ENERGY": 10000,
+    "POWER_PENALTY_THRESHOLD": 5000,
+    "REACTION_OPPRESSION_MIN_TEMP": 20,
+    "REACTION_OPPRESSION_THRESHOLD": 5,
+    "R_IDEAL_GAS_EQUATION": 8.31,
+    "SUPER_SATURATION_THRESHOLD": 96,
+    "T0C": 273.15,
+    "T20C": 293.15,
+    "TCMB": 2.7,
+    "WATER_VAPOR_CONDENSATION_POINT": 303.15,
+    "WATER_VAPOR_DEPOSITION_POINT": 200,
+    "ZAUKER_DECOMPOSITION_ENERGY": 460,
+    "ZAUKER_DECOMPOSITION_MAX_RATE": 20,
+    "ZAUKER_FORMATION_ENERGY": 5000,
+    "ZAUKER_FORMATION_TEMPERATURE_SCALE": 5e-06
+  },
+  "gases": {
+    "o2": {
+      "path": "oxygen",
+      "name": "Oxygen",
+      "heat": 20,
+      "rarity": 900,
+      "color": "#0000ff",
+      "dangerous": false
+    },
+    "n2": {
+      "path": "nitrogen",
+      "name": "Nitrogen",
+      "heat": 20,
+      "rarity": 1000,
+      "color": "#ffff00",
+      "dangerous": false
+    },
+    "co2": {
+      "path": "carbon_dioxide",
+      "name": "Carbon Dioxide",
+      "heat": 30,
+      "rarity": 700,
+      "color": "#808080",
+      "dangerous": true
+    },
+    "plasma": {
+      "path": "plasma",
+      "name": "Plasma",
+      "heat": 200,
+      "rarity": 800,
+      "color": "#ffc0cb",
+      "dangerous": true
+    },
+    "water_vapor": {
+      "path": "water_vapor",
+      "name": "Water Vapor",
+      "heat": 40,
+      "rarity": 500,
+      "color": "#b0c4de",
+      "dangerous": false
+    },
+    "hypernoblium": {
+      "path": "hypernoblium",
+      "name": "Hyper-Noblium",
+      "heat": 2000,
+      "rarity": 50,
+      "color": "#008080",
+      "dangerous": false
+    },
+    "n2o": {
+      "path": "nitrous_oxide",
+      "name": "Nitrous Oxide",
+      "heat": 40,
+      "rarity": 600,
+      "color": "#ffe4c4",
+      "dangerous": true
+    },
+    "nitrium": {
+      "path": "nitrium",
+      "name": "Nitrium",
+      "heat": 10,
+      "rarity": 1,
+      "color": "#a52a2a",
+      "dangerous": true
+    },
+    "tritium": {
+      "path": "tritium",
+      "name": "Tritium",
+      "heat": 10,
+      "rarity": 300,
+      "color": "#32cd32",
+      "dangerous": true
+    },
+    "bz": {
+      "path": "bz",
+      "name": "BZ",
+      "heat": 20,
+      "rarity": 400,
+      "color": "#9370db",
+      "dangerous": true
+    },
+    "pluoxium": {
+      "path": "pluoxium",
+      "name": "Pluoxium",
+      "heat": 80,
+      "rarity": 200,
+      "color": "#7b68ee",
+      "dangerous": false
+    },
+    "miasma": {
+      "path": "miasma",
+      "name": "Miasma",
+      "heat": 20,
+      "rarity": 250,
+      "color": "#808000",
+      "dangerous": true
+    },
+    "freon": {
+      "path": "freon",
+      "name": "Freon",
+      "heat": 600,
+      "rarity": 10,
+      "color": "#afeeee",
+      "dangerous": true
+    },
+    "hydrogen": {
+      "path": "hydrogen",
+      "name": "Hydrogen",
+      "heat": 15,
+      "rarity": 600,
+      "color": "#ffffff",
+      "dangerous": true
+    },
+    "healium": {
+      "path": "healium",
+      "name": "Healium",
+      "heat": 10,
+      "rarity": 300,
+      "color": "#fa8072",
+      "dangerous": true
+    },
+    "proto_nitrate": {
+      "path": "proto_nitrate",
+      "name": "Proto-Nitrate",
+      "heat": 30,
+      "rarity": 200,
+      "color": "#adff2f",
+      "dangerous": true
+    },
+    "zauker": {
+      "path": "zauker",
+      "name": "Zauker",
+      "heat": 350,
+      "rarity": 1,
+      "color": "#006400",
+      "dangerous": true
+    },
+    "halon": {
+      "path": "halon",
+      "name": "Halon",
+      "heat": 175,
+      "rarity": 300,
+      "color": "#800080",
+      "dangerous": true
+    },
+    "helium": {
+      "path": "helium",
+      "name": "Helium",
+      "heat": 15,
+      "rarity": 50,
+      "color": "#f0f8ff",
+      "dangerous": false
+    },
+    "antinoblium": {
+      "path": "antinoblium",
+      "name": "Anti-Noblium",
+      "heat": 1,
+      "rarity": 1,
+      "color": "#800000",
+      "dangerous": true
+    }
+  },
+  "reactions": {
+    "vapor": {
+      "path": "water_vapor",
+      "name": "Water Vapor Condensation",
+      "priority": 3,
+      "key": "water_vapor",
+      "needs": {
+        "water_vapor": 0.25
+      },
+      "min": null,
+      "max": 303.15
+    },
+    "sterilization": {
+      "path": "miaster",
+      "name": "Dry Heat Sterilization",
+      "priority": 3,
+      "key": "miasma",
+      "needs": {
+        "miasma": 0.01
+      },
+      "min": 443.15,
+      "max": null
+    },
+    "plasmafire": {
+      "path": "plasmafire",
+      "name": "Plasma Combustion",
+      "priority": 4,
+      "key": "plasma",
+      "needs": {
+        "plasma": 0.01,
+        "o2": 0.01
+      },
+      "min": 373.15,
+      "max": null
+    },
+    "h2fire": {
+      "path": "h2fire",
+      "name": "Hydrogen Combustion",
+      "priority": 4,
+      "key": "hydrogen",
+      "needs": {
+        "hydrogen": 0.01,
+        "o2": 0.01
+      },
+      "min": 373.15,
+      "max": null
+    },
+    "tritfire": {
+      "path": "tritfire",
+      "name": "Tritium Combustion",
+      "priority": 4,
+      "key": "tritium",
+      "needs": {
+        "tritium": 0.01,
+        "o2": 0.01
+      },
+      "min": 373.15,
+      "max": null
+    },
+    "freonfire": {
+      "path": "freonfire",
+      "name": "Freon Combustion",
+      "priority": 4,
+      "key": "freon",
+      "needs": {
+        "o2": 0.01,
+        "freon": 0.01
+      },
+      "min": 20,
+      "max": 283
+    },
+    "nitrousformation": {
+      "path": "nitrousformation",
+      "name": "Nitrous Oxide Formation",
+      "priority": 2,
+      "key": "bz",
+      "needs": {
+        "o2": 10,
+        "n2": 20,
+        "bz": 5
+      },
+      "min": 200,
+      "max": 250
+    },
+    "nitrous_decomp": {
+      "path": "nitrous_decomp",
+      "name": "Nitrous Oxide Decomposition",
+      "priority": 3,
+      "key": "n2o",
+      "needs": {
+        "n2o": 0.02
+      },
+      "min": 1400,
+      "max": 100000
+    },
+    "bzformation": {
+      "path": "bzformation",
+      "name": "BZ Gas Formation",
+      "priority": 2,
+      "key": "n2o",
+      "needs": {
+        "n2o": 10,
+        "plasma": 10
+      },
+      "min": null,
+      "max": 313.15
+    },
+    "pluox_formation": {
+      "path": "pluox_formation",
+      "name": "Pluoxium Formation",
+      "priority": 2,
+      "key": "tritium",
+      "needs": {
+        "co2": 0.01,
+        "o2": 0.01,
+        "tritium": 0.01
+      },
+      "min": 50,
+      "max": 273.15
+    },
+    "nitrium_formation": {
+      "path": "nitrium_formation",
+      "name": "Nitrium Formation",
+      "priority": 2,
+      "key": "tritium",
+      "needs": {
+        "tritium": 20,
+        "n2": 10,
+        "bz": 5
+      },
+      "min": 1500,
+      "max": null
+    },
+    "nitrium_decomp": {
+      "path": "nitrium_decomposition",
+      "name": "Nitrium Decomposition",
+      "priority": 1,
+      "key": "nitrium",
+      "needs": {
+        "o2": 0.01,
+        "nitrium": 0.01
+      },
+      "min": null,
+      "max": 343.15
+    },
+    "freonformation": {
+      "path": "freonformation",
+      "name": "Freon Formation",
+      "priority": 2,
+      "key": "bz",
+      "needs": {
+        "plasma": 0.06,
+        "co2": 0.03,
+        "bz": 0.01
+      },
+      "min": 473.15,
+      "max": null
+    },
+    "nobformation": {
+      "path": "nobliumformation",
+      "name": "Hyper-Noblium Condensation",
+      "priority": 2,
+      "key": "tritium",
+      "needs": {
+        "n2": 10,
+        "tritium": 5
+      },
+      "min": 2.7,
+      "max": 15
+    },
+    "halon_o2removal": {
+      "path": "halon_o2removal",
+      "name": "Halon Oxygen Absorption",
+      "priority": 1,
+      "key": "halon",
+      "needs": {
+        "halon": 0.01,
+        "o2": 0.01
+      },
+      "min": 343.15,
+      "max": null
+    },
+    "healium_formation": {
+      "path": "healium_formation",
+      "name": "Healium Formation",
+      "priority": 2,
+      "key": "freon",
+      "needs": {
+        "bz": 0.01,
+        "freon": 0.01
+      },
+      "min": 25,
+      "max": 300
+    },
+    "zauker_formation": {
+      "path": "zauker_formation",
+      "name": "Zauker Formation",
+      "priority": 2,
+      "key": "nitrium",
+      "needs": {
+        "hypernoblium": 0.01,
+        "nitrium": 0.01
+      },
+      "min": 50000,
+      "max": 75000
+    },
+    "zauker_decomp": {
+      "path": "zauker_decomp",
+      "name": "Zauker Decomposition",
+      "priority": 3,
+      "key": "zauker",
+      "needs": {
+        "n2": 0.01,
+        "zauker": 0.01
+      },
+      "min": null,
+      "max": null
+    },
+    "proto_nitrate_formation": {
+      "path": "proto_nitrate_formation",
+      "name": "Proto-Nitrate Formation",
+      "priority": 2,
+      "key": "pluoxium",
+      "needs": {
+        "pluoxium": 0.01,
+        "hydrogen": 0.01
+      },
+      "min": 5000,
+      "max": 10000
+    },
+    "proto_nitrate_hydrogen_response": {
+      "path": "proto_nitrate_hydrogen_response",
+      "name": "Proto-Nitrate Hydrogen Response",
+      "priority": 1,
+      "key": "proto_nitrate",
+      "needs": {
+        "proto_nitrate": 0.01,
+        "hydrogen": 150
+      },
+      "min": null,
+      "max": null
+    },
+    "proto_nitrate_tritium_response": {
+      "path": "proto_nitrate_tritium_response",
+      "name": "Proto-Nitrate Tritium Response",
+      "priority": 1,
+      "key": "proto_nitrate",
+      "needs": {
+        "proto_nitrate": 0.01,
+        "tritium": 0.01
+      },
+      "min": 150,
+      "max": 340
+    },
+    "proto_nitrate_bz_response": {
+      "path": "proto_nitrate_bz_response",
+      "name": "Proto-Nitrate BZ Response",
+      "priority": 1,
+      "key": "proto_nitrate",
+      "needs": {
+        "proto_nitrate": 0.01,
+        "bz": 0.01
+      },
+      "min": 260,
+      "max": 280
+    },
+    "antinoblium_replication": {
+      "path": "antinoblium_replication",
+      "name": "Anti-Noblium Replication",
+      "priority": 2,
+      "key": "antinoblium",
+      "needs": {
+        "antinoblium": 0.25
+      },
+      "min": 20,
+      "max": null
+    }
+  },
+  "recipes": {
+    "hyper_crystalium": {
+      "name": "Hyper-Noblium Crystal",
+      "min": 3,
+      "max": 250,
+      "energy": -250000,
+      "needs": {
+        "o2": 1000,
+        "hypernoblium": 85
+      },
+      "product": "/obj/item/hypernoblium_crystal",
+      "amount": 1
+    },
+    "metal_h": {
+      "name": "Metallic Hydrogen",
+      "min": 50000,
+      "max": 150000,
+      "energy": -2500000,
+      "needs": {
+        "hydrogen": 300,
+        "bz": 50
+      },
+      "product": "/obj/item/stack/sheet/mineral/metal_hydrogen",
+      "amount": 1
+    },
+    "healium_g": {
+      "name": "Healium Crystal",
+      "min": 200,
+      "max": 400,
+      "energy": -2000000,
+      "needs": {
+        "healium": 100,
+        "o2": 120,
+        "plasma": 50
+      },
+      "product": "/obj/item/grenade/gas_crystal/healium_crystal",
+      "amount": 1
+    },
+    "proto_nitrate_g": {
+      "name": "Proto-Nitrate Crystal",
+      "min": 200,
+      "max": 400,
+      "energy": 1500000,
+      "needs": {
+        "proto_nitrate": 100,
+        "n2": 80,
+        "o2": 80
+      },
+      "product": "/obj/item/grenade/gas_crystal/proto_nitrate_crystal",
+      "amount": 1
+    },
+    "hot_ice": {
+      "name": "Hot Ice",
+      "min": 15,
+      "max": 35,
+      "energy": -3000000,
+      "needs": {
+        "freon": 60,
+        "plasma": 160,
+        "o2": 80
+      },
+      "product": "/obj/item/stack/sheet/hot_ice",
+      "amount": 1
+    },
+    "ammonia_crystal": {
+      "name": "Ammonia Crystal",
+      "min": 200,
+      "max": 240,
+      "energy": 950000,
+      "needs": {
+        "hydrogen": 50,
+        "n2": 40
+      },
+      "product": "/obj/item/stack/ammonia_crystals",
+      "amount": 2
+    },
+    "crystal_shard": {
+      "name": "Supermatter Crystal Shard",
+      "min": 10,
+      "max": 20,
+      "energy": 3500000,
+      "needs": {
+        "hypernoblium": 250,
+        "antinoblium": 250,
+        "bz": 200,
+        "plasma": 5000,
+        "o2": 4500
+      },
+      "product": "/obj/machinery/power/supermatter_crystal/shard",
+      "amount": 1
+    },
+    "n2o_crystal": {
+      "name": "Nitrous Oxide Crystal",
+      "min": 50,
+      "max": 350,
+      "energy": 3500000,
+      "needs": {
+        "n2o": 150,
+        "bz": 30
+      },
+      "product": "/obj/item/grenade/gas_crystal/nitrous_oxide_crystal",
+      "amount": 1
+    },
+    "diamond": {
+      "name": "Diamond",
+      "min": 10000,
+      "max": 30000,
+      "energy": 9500000,
+      "needs": {
+        "co2": 1500
+      },
+      "product": "/obj/item/stack/sheet/mineral/diamond",
+      "amount": 1
+    },
+    "plasma_sheet": {
+      "name": "Solidified Plasma",
+      "min": 10,
+      "max": 20,
+      "energy": 3500000,
+      "needs": {
+        "plasma": 450
+      },
+      "product": "/obj/item/stack/sheet/mineral/plasma",
+      "amount": 1
+    },
+    "crystal_cell": {
+      "name": "Crystal Cell",
+      "min": 50,
+      "max": 90,
+      "energy": -800000,
+      "needs": {
+        "plasma": 800,
+        "helium": 100,
+        "bz": 50
+      },
+      "product": "/obj/item/stock_parts/power_store/cell/crystal_cell",
+      "amount": 1
+    },
+    "zaukerite": {
+      "name": "Solidified Zauker",
+      "min": 5,
+      "max": 20,
+      "energy": 2900000,
+      "needs": {
+        "antinoblium": 5,
+        "zauker": 20,
+        "bz": 7.5
+      },
+      "product": "/obj/item/stack/sheet/mineral/zaukerite",
+      "amount": 2
+    },
+    "fuel_basic": {
+      "name": "Standard Fuel Pellet",
+      "min": 2.7,
+      "max": null,
+      "energy": -6000000,
+      "needs": {
+        "o2": 50,
+        "plasma": 100
+      },
+      "product": "/obj/item/fuel_pellet",
+      "amount": 1
+    },
+    "fuel_advanced": {
+      "name": "Advanced Fuel Pellet",
+      "min": 2.7,
+      "max": null,
+      "energy": -6000000,
+      "needs": {
+        "tritium": 100,
+        "hydrogen": 100
+      },
+      "product": "/obj/item/fuel_pellet/advanced",
+      "amount": 1
+    },
+    "fuel_exotic": {
+      "name": "Exotic Fuel Pellet",
+      "min": 2.7,
+      "max": null,
+      "energy": -6000000,
+      "needs": {
+        "hypernoblium": 100,
+        "nitrium": 100
+      },
+      "product": "/obj/item/fuel_pellet/exotic",
+      "amount": 1
+    },
+    "crystal_foam": {
+      "name": "Foam Crystal",
+      "min": 2.7,
+      "max": null,
+      "energy": 140000,
+      "needs": {
+        "co2": 150,
+        "n2o": 100,
+        "water_vapor": 25
+      },
+      "product": "/obj/item/grenade/gas_crystal/crystal_foam",
+      "amount": 1
+    },
+    "crystallized_nitrium": {
+      "name": "Nitrium Crystal",
+      "min": 10,
+      "max": 25,
+      "energy": -45000,
+      "needs": {
+        "nitrium": 150,
+        "o2": 70,
+        "bz": 50
+      },
+      "product": "/obj/item/nitrium_crystal",
+      "amount": 1
+    }
+  },
+  "fuels": {
+    "plasma_o2_fuel": {
+      "name": "Plasma + Oxygen fuel",
+      "heat": 0.1,
+      "maxTemperature": 0.6,
+      "consumption": 3.3,
+      "production": 1.4,
+      "fuel": [
+        "plasma",
+        "o2"
+      ],
+      "primary": [
+        "co2",
+        "water_vapor"
+      ],
+      "tiers": [
+        "co2",
+        "water_vapor",
+        "freon",
+        "n2o",
+        "pluoxium",
+        "halon"
+      ]
+    },
+    "h2_o2_fuel": {
+      "name": "Hydrogen + Oxygen fuel",
+      "heat": 0.6,
+      "maxTemperature": 0.75,
+      "consumption": 1.1,
+      "production": 0.9,
+      "fuel": [
+        "hydrogen",
+        "o2"
+      ],
+      "primary": [
+        "helium",
+        "n2"
+      ],
+      "tiers": [
+        "helium",
+        "plasma",
+        "o2",
+        "n2",
+        "bz",
+        "hypernoblium"
+      ]
+    },
+    "t2_o2_fuel": {
+      "name": "Tritium + Oxygen fuel",
+      "heat": 0.5,
+      "maxTemperature": 0.8,
+      "consumption": 1.2,
+      "production": 0.8,
+      "fuel": [
+        "tritium",
+        "o2"
+      ],
+      "primary": [
+        "helium",
+        "pluoxium"
+      ],
+      "tiers": [
+        "helium",
+        "plasma",
+        "o2",
+        "n2",
+        "bz",
+        "hypernoblium"
+      ]
+    },
+    "h2_t2_fuel": {
+      "name": "Hydrogen + Tritium fuel",
+      "heat": 1,
+      "maxTemperature": 0.85,
+      "consumption": 1,
+      "production": 1,
+      "fuel": [
+        "hydrogen",
+        "tritium"
+      ],
+      "primary": [
+        "helium"
+      ],
+      "tiers": [
+        "helium",
+        "plasma",
+        "o2",
+        "n2",
+        "bz",
+        "hypernoblium"
+      ]
+    },
+    "hypernob_hydrogen_fuel": {
+      "name": "Hyper-Noblium + Hydrogen fuel",
+      "heat": 2.2,
+      "maxTemperature": 0.9,
+      "consumption": 0.55,
+      "production": 1.4,
+      "fuel": [
+        "hypernoblium",
+        "hydrogen"
+      ],
+      "primary": [
+        "antinoblium"
+      ],
+      "tiers": [
+        "antinoblium",
+        "helium",
+        "proto_nitrate",
+        "zauker",
+        "healium",
+        "miasma"
+      ]
+    },
+    "hypernob_trit_fuel": {
+      "name": "Hyper-Noblium + Tritium fuel",
+      "heat": 2.5,
+      "maxTemperature": 0.95,
+      "consumption": 0.45,
+      "production": 1.7,
+      "fuel": [
+        "hypernoblium",
+        "tritium"
+      ],
+      "primary": [
+        "antinoblium"
+      ],
+      "tiers": [
+        "antinoblium",
+        "helium",
+        "proto_nitrate",
+        "zauker",
+        "healium",
+        "miasma"
+      ]
+    },
+    "hypernob_antinob_fuel": {
+      "name": "Hyper-Noblium + Anti-Noblium fuel",
+      "heat": 3.5,
+      "maxTemperature": 1,
+      "consumption": 0.01,
+      "production": 3,
+      "fuel": [
+        "hypernoblium",
+        "antinoblium"
+      ],
+      "primary": [
+        "helium"
+      ],
+      "tiers": [
+        "plasma",
+        "o2",
+        "n2",
+        "proto_nitrate",
+        "nitrium",
+        "miasma"
+      ]
+    }
+  },
+  "tankMoles": {
+    "n2o": 6000.0,
+    "co2": 50000.0,
+    "plasma": 70000.0,
+    "o2": 100000.0,
+    "n2": 100000.0
+  },
+  "thermomachine": {
+    "heating": 140,
+    "cooling": 170
+  }
+};
+
+// The gas reactions of the game, rewritten from gas_mixture.dm, reactions.dm and electrolyzer_reactions.dm.
+// Left out: radiation, hallucinations, foam, hot ice and everything else that does not change the mix.
+
+const D = DATA.defines;
+const TICK_SECONDS = 0.5;
+
+const E = Math.E;
+const quantize = (x) =>
+  Math.floor(x / D.MOLAR_ACCURACY + 0.5) * D.MOLAR_ACCURACY;
+
+const createMix = (
+  moles = {},
+  temperature = D.T20C,
+  volume = D.CELL_VOLUME,
+) => ({
+  moles: { ...moles },
+  temperature,
+  volume,
+});
+
+const totalMoles = (mix) =>
+  Object.values(mix.moles).reduce((sum, moles) => sum + moles, 0);
+
+function heatCapacity(mix) {
+  let sum = 0;
+  for (const gas in mix.moles) sum += mix.moles[gas] * DATA.gases[gas].heat;
+  return sum;
+}
+
+const pressure = (mix) =>
+  (totalMoles(mix) * D.R_IDEAL_GAS_EQUATION * mix.temperature) / mix.volume;
+
+/** How many moles there are at a pressure. */
+const molesAt = (kpa, temperature, volume) =>
+  (kpa * volume) / (D.R_IDEAL_GAS_EQUATION * temperature);
+
+function collectGarbage(mix) {
+  for (const gas in mix.moles)
+    if (mix.moles[gas] <= D.MOLAR_ACCURACY) delete mix.moles[gas];
+}
+
+const add = (moles, gas, amount) => {
+  moles[gas] = (moles[gas] ?? 0) + amount;
+};
+
+/** The temperature after the moles changed from what had `oldCapacity`. */
+function settle(mix, temperature, oldCapacity, energy, floor = D.TCMB) {
+  const capacity = heatCapacity(mix);
+  if (capacity > D.MINIMUM_HEAT_CAPACITY)
+    mix.temperature = Math.max(
+      (temperature * oldCapacity + energy) / capacity,
+      floor,
+    );
+}
+
+const f = Math.fround;
+/** How often `moles` has `share` in it, with the rounding of the game. */
+const per = (moles, share) => f(f(moles) * f(1 / share));
+
+/**
+ * The game checks that a reaction does not use more than there is. Its 32 bit numbers can fail that
+ * when a gas would be used up exactly, and then nothing reacts until something changes the mix.
+ * That is up to the last digits of the moles, so it only counts with `strict`.
+ */
+const jams = (strict, moles, rate, uses) =>
+  strict &&
+  Object.entries(uses).some(
+    ([gas, share]) => f(f(moles[gas]) - f(f(rate) * f(share))) < 0,
+  );
+
+/** Tritium and hydrogen burn the same way. */
+function burnHydrogen(mix, fuel) {
+  const m = mix.moles;
+  const oldCapacity = heatCapacity(mix);
+  const delta = D.FIRE_HYDROGEN_BURN_RATE_DELTA;
+  const burned = Math.min(
+    m[fuel] / delta,
+    m.o2 / (delta * D.HYDROGEN_OXYGEN_FULLBURN),
+    m[fuel],
+    m.o2 * 2,
+  );
+  if (burned <= 0) return false;
+  m[fuel] -= burned;
+  m.o2 -= burned * 0.5;
+  add(m, 'water_vapor', burned);
+  settle(
+    mix,
+    mix.temperature,
+    oldCapacity,
+    D.FIRE_HYDROGEN_ENERGY_RELEASED * burned,
+    0,
+  );
+  return true;
+}
+
+const REACT = {
+  vapor(mix, { turf }) {
+    // Another reaction may have heated it since the requirements were checked.
+    const t = mix.temperature;
+    if (
+      !turf ||
+      t <= D.WATER_VAPOR_DEPOSITION_POINT ||
+      t > D.WATER_VAPOR_CONDENSATION_POINT
+    )
+      return false;
+    mix.moles.water_vapor -= D.MOLES_GAS_VISIBLE;
+    return true;
+  },
+
+  sterilization(mix) {
+    const m = mix.moles;
+    if (
+      m.water_vapor &&
+      m.water_vapor / totalMoles(mix) > D.MIASTER_STERILIZATION_MAX_HUMIDITY
+    )
+      return false;
+    const cleaned = Math.min(
+      m.miasma,
+      D.MIASTER_STERILIZATION_RATE_BASE +
+        (mix.temperature - D.MIASTER_STERILIZATION_TEMP) /
+          D.MIASTER_STERILIZATION_RATE_SCALE,
+    );
+    m.miasma -= cleaned;
+    add(m, 'o2', cleaned);
+    mix.temperature += cleaned * D.MIASTER_STERILIZATION_ENERGY;
+    return true;
+  },
+
+  plasmafire(mix) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const low = D.PLASMA_MINIMUM_BURN_TEMPERATURE;
+    const scale =
+      t > D.PLASMA_UPPER_TEMPERATURE
+        ? 1
+        : (t - low) / (D.PLASMA_UPPER_TEMPERATURE - low);
+    if (scale <= 0) return false;
+    const oxygenRatio = D.OXYGEN_BURN_RATIO_BASE - scale;
+    const { o2, plasma } = m;
+    const saturated = o2 / plasma >= D.SUPER_SATURATION_THRESHOLD;
+    const fuel =
+      o2 / plasma >= D.PLASMA_OXYGEN_FULLBURN
+        ? plasma
+        : o2 / D.PLASMA_OXYGEN_FULLBURN;
+    let burned = (fuel / D.PLASMA_BURN_RATE_DELTA) * scale;
+    if (burned < D.MINIMUM_HEAT_CAPACITY) return false;
+    const oldCapacity = heatCapacity(mix);
+    burned = Math.min(burned, plasma, o2 / oxygenRatio);
+    m.plasma = quantize(plasma - burned);
+    m.o2 = quantize(o2 - burned * oxygenRatio);
+    if (saturated) add(m, 'tritium', burned);
+    else {
+      add(m, 'co2', burned * 0.75);
+      add(m, 'water_vapor', burned * 0.25);
+    }
+    settle(mix, t, oldCapacity, D.FIRE_PLASMA_ENERGY_RELEASED * burned, 0);
+    return true;
+  },
+
+  h2fire: (mix) => burnHydrogen(mix, 'hydrogen'),
+  tritfire: (mix) => burnHydrogen(mix, 'tritium'),
+
+  freonfire(mix) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const { freon, o2 } = m;
+    const high = D.FREON_MAXIMUM_BURN_TEMPERATURE;
+    let scale = (high - t) / (high - D.FREON_TERMINAL_TEMPERATURE);
+    if (t < D.FREON_TERMINAL_TEMPERATURE) scale = 0;
+    else if (t < D.FREON_LOWER_TEMPERATURE) scale = 0.5;
+    if (scale <= 0) return false;
+    const oxygenRatio = D.OXYGEN_BURN_RATIO_BASE - scale;
+    const fuel = Math.min(freon, o2 / D.FREON_OXYGEN_FULLBURN);
+    let burned = (fuel / D.FREON_BURN_RATE_DELTA) * scale;
+    if (burned < D.MINIMUM_HEAT_CAPACITY) return false;
+    const oldCapacity = heatCapacity(mix);
+    burned = Math.min(burned, freon, o2 / oxygenRatio);
+    m.freon = quantize(freon - burned);
+    m.o2 = quantize(o2 - burned * oxygenRatio);
+    add(m, 'co2', burned);
+    settle(mix, t, oldCapacity, -D.FIRE_FREON_ENERGY_CONSUMED * burned);
+    return true;
+  },
+
+  nitrousformation(mix) {
+    const m = mix.moles;
+    const formed = Math.min(m.o2 * 2, m.n2);
+    const oldCapacity = heatCapacity(mix);
+    m.o2 -= formed * 0.5;
+    m.n2 -= formed;
+    add(m, 'n2o', formed);
+    settle(mix, mix.temperature, oldCapacity, formed * D.N2O_FORMATION_ENERGY);
+    return true;
+  },
+
+  nitrous_decomp(mix) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const burned =
+      (m.n2o / D.N2O_DECOMPOSITION_RATE_DIVISOR) *
+      (((t - D.N2O_DECOMPOSITION_MIN_SCALE_TEMP) *
+        (t - D.N2O_DECOMPOSITION_MAX_SCALE_TEMP)) /
+        D.N2O_DECOMPOSITION_SCALE_DIVISOR);
+    if (burned <= 0) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.n2o -= burned;
+    add(m, 'n2', burned);
+    add(m, 'o2', burned / 2);
+    settle(mix, t, oldCapacity, D.N2O_DECOMPOSITION_ENERGY * burned, 0);
+    return true;
+  },
+
+  bzformation(mix, { strict }) {
+    const m = mix.moles;
+    const { n2o, plasma } = m;
+    const wasted = Math.max(4 * (plasma / (n2o + plasma) - 0.75), 0);
+    const formed = Math.min(
+      (0.01 * Math.min(n2o / plasma, 1) * mix.volume) / pressure(mix),
+      per(n2o, 0.4),
+      per(plasma, 0.8 * (1 - wasted)),
+    );
+    const uses = { n2o: 0.4, plasma: 0.8 * (1 - wasted) };
+    if (formed <= 0 || jams(strict, m, formed, uses)) return false;
+    const oldCapacity = heatCapacity(mix);
+    if (wasted > 0) {
+      const decomposed = 0.4 * formed * wasted;
+      add(m, 'n2', decomposed);
+      add(m, 'o2', 0.5 * decomposed);
+    }
+    add(m, 'bz', formed * (1 - wasted));
+    m.n2o -= 0.4 * formed;
+    m.plasma -= 0.8 * formed * (1 - wasted);
+    const energy =
+      D.BZ_FORMATION_ENERGY +
+      wasted * (D.N2O_DECOMPOSITION_ENERGY - D.BZ_FORMATION_ENERGY);
+    settle(mix, mix.temperature, oldCapacity, formed * energy);
+    return true;
+  },
+
+  pluox_formation(mix, { strict }) {
+    const m = mix.moles;
+    const formed = Math.min(
+      D.PLUOXIUM_FORMATION_MAX_RATE,
+      m.co2,
+      m.o2 * 2,
+      per(m.tritium, 0.01),
+    );
+    if (formed <= 0 || jams(strict, m, formed, { tritium: 0.01 })) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.co2 -= formed;
+    m.o2 -= formed * 0.5;
+    m.tritium -= formed * 0.01;
+    add(m, 'pluoxium', formed);
+    add(m, 'hydrogen', formed * 0.01);
+    settle(
+      mix,
+      mix.temperature,
+      oldCapacity,
+      formed * D.PLUOXIUM_FORMATION_ENERGY,
+    );
+    return true;
+  },
+
+  nitrium_formation(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const formed = Math.min(
+      t / D.NITRIUM_FORMATION_TEMP_DIVISOR,
+      m.tritium,
+      m.n2,
+      per(m.bz, 0.05),
+    );
+    if (formed <= 0 || jams(strict, m, formed, { bz: 0.05 })) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.tritium -= formed;
+    m.n2 -= formed;
+    m.bz -= formed * 0.05;
+    add(m, 'nitrium', formed);
+    settle(mix, t, oldCapacity, -formed * D.NITRIUM_FORMATION_ENERGY);
+    return true;
+  },
+
+  nitrium_decomp(mix) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const lost = Math.min(t / D.NITRIUM_DECOMPOSITION_TEMP_DIVISOR, m.nitrium);
+    if (lost <= 0) return false;
+    const oldCapacity = heatCapacity(mix);
+    add(m, 'n2', 0);
+    m.nitrium -= lost;
+    add(m, 'hydrogen', lost);
+    add(m, 'n2', lost);
+    settle(mix, t, oldCapacity, lost * D.NITRIUM_DECOMPOSITION_ENERGY);
+    return true;
+  },
+
+  freonformation(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const possible = Math.min(
+      per(m.plasma, 0.6),
+      per(m.bz, 0.1),
+      per(m.co2, 0.3),
+    );
+    const heatFactor =
+      E ** -(((t - 800) / 200) ** 2) + 3 / (1 + E ** (-0.001 * (t - 6000)));
+    const formed = Math.min(heatFactor * possible * 0.05, possible);
+    const uses = { plasma: 0.6, co2: 0.3, bz: 0.1 };
+    if (formed <= 0 || jams(strict, m, formed, uses)) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.plasma -= formed * 0.6;
+    m.co2 -= formed * 0.3;
+    m.bz -= formed * 0.1;
+    add(m, 'freon', formed);
+    const energy = 7000 / (1 + E ** (-0.0015 * (t - 6000))) + 1000;
+    settle(mix, t, oldCapacity, -energy * formed * 0.1);
+    return true;
+  },
+
+  nobformation(mix) {
+    const m = mix.moles;
+    add(m, 'hypernoblium', 0);
+    add(m, 'bz', 0);
+    const { n2, tritium, bz } = m;
+    const reduction = Math.min(Math.max(tritium / (tritium + bz), 0.001), 1);
+    const formed = Math.min(
+      (n2 + tritium) * 0.01,
+      tritium / (5 * reduction),
+      n2 / 10,
+    );
+    if (
+      quantize(formed) <= 0 ||
+      quantize(tritium - 5 * formed * reduction) < 0 ||
+      quantize(n2 - 10 * formed) < 0
+    ) {
+      collectGarbage(mix);
+      return false;
+    }
+    const oldCapacity = heatCapacity(mix);
+    m.tritium -= 5 * formed * reduction;
+    m.n2 -= 10 * formed;
+    m.hypernoblium += formed;
+    const energy = (formed * D.NOBLIUM_FORMATION_ENERGY) / Math.max(bz, 1);
+    settle(mix, mix.temperature, oldCapacity, energy);
+    return true;
+  },
+
+  halon_o2removal(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const used = Math.min(
+      t / D.HALON_COMBUSTION_TEMPERATURE_SCALE,
+      m.halon,
+      per(m.o2, 20),
+    );
+    if (used <= 0 || jams(strict, m, used, { o2: 20 })) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.halon -= used;
+    m.o2 -= used * 20;
+    add(m, 'pluoxium', used * 2.5);
+    settle(mix, t, oldCapacity, -used * D.HALON_COMBUSTION_ENERGY);
+    return true;
+  },
+
+  healium_formation(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const rate = Math.min(t * 0.3, per(m.freon, 2.75), per(m.bz, 0.25));
+    if (rate <= 0 || jams(strict, m, rate, { freon: 2.75, bz: 0.25 }))
+      return false;
+    const oldCapacity = heatCapacity(mix);
+    m.freon -= rate * 2.75;
+    m.bz -= rate * 0.25;
+    add(m, 'healium', rate * 3);
+    settle(mix, t, oldCapacity, rate * D.HEALIUM_FORMATION_ENERGY);
+    return true;
+  },
+
+  zauker_formation(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const rate = Math.min(
+      t * D.ZAUKER_FORMATION_TEMPERATURE_SCALE,
+      per(m.hypernoblium, 0.01),
+      per(m.nitrium, 0.5),
+    );
+    if (rate <= 0 || jams(strict, m, rate, { hypernoblium: 0.01 }))
+      return false;
+    const oldCapacity = heatCapacity(mix);
+    m.hypernoblium -= rate * 0.01;
+    m.nitrium -= rate * 0.5;
+    add(m, 'zauker', rate * 0.5);
+    settle(mix, t, oldCapacity, -rate * D.ZAUKER_FORMATION_ENERGY);
+    return true;
+  },
+
+  zauker_decomp(mix) {
+    const m = mix.moles;
+    const lost = Math.min(D.ZAUKER_DECOMPOSITION_MAX_RATE, m.n2, m.zauker);
+    if (lost <= 0) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.zauker -= lost;
+    add(m, 'o2', lost * 0.3);
+    m.n2 += lost * 0.7;
+    settle(
+      mix,
+      mix.temperature,
+      oldCapacity,
+      D.ZAUKER_DECOMPOSITION_ENERGY * lost,
+    );
+    return true;
+  },
+
+  proto_nitrate_formation(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const rate = Math.min(t * 0.005, per(m.pluoxium, 0.2), per(m.hydrogen, 2));
+    if (rate <= 0 || jams(strict, m, rate, { pluoxium: 0.2 })) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.hydrogen -= rate * 2;
+    m.pluoxium -= rate * 0.2;
+    add(m, 'proto_nitrate', rate * 2.2);
+    settle(mix, t, oldCapacity, rate * D.PN_FORMATION_ENERGY);
+    return true;
+  },
+
+  proto_nitrate_hydrogen_response(mix) {
+    const m = mix.moles;
+    const used = Math.min(
+      D.PN_HYDROGEN_CONVERSION_MAX_RATE,
+      m.hydrogen,
+      m.proto_nitrate,
+    );
+    if (used <= 0) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.hydrogen -= used;
+    m.proto_nitrate += used * 0.5;
+    settle(
+      mix,
+      mix.temperature,
+      oldCapacity,
+      -used * D.PN_HYDROGEN_CONVERSION_ENERGY,
+    );
+    return true;
+  },
+
+  proto_nitrate_tritium_response(mix, { strict }) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const { tritium, proto_nitrate: proto } = m;
+    const used = Math.min(
+      ((t / 34) * (tritium * proto)) / (tritium + 10 * proto),
+      tritium,
+      per(proto, 0.01),
+    );
+    if (jams(strict, m, used, { proto_nitrate: 0.01 })) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.proto_nitrate -= used * 0.01;
+    m.tritium -= used;
+    add(m, 'hydrogen', used);
+    settle(mix, t, oldCapacity, used * D.PN_TRITIUM_CONVERSION_ENERGY);
+    return true;
+  },
+
+  proto_nitrate_bz_response(mix) {
+    const m = mix.moles;
+    const t = mix.temperature;
+    const { bz, proto_nitrate: proto } = m;
+    const used = Math.min(((t / 2240) * bz * proto) / (bz + proto), bz, proto);
+    if (used <= 0) return false;
+    const oldCapacity = heatCapacity(mix);
+    m.bz -= used;
+    add(m, 'n2', used * 0.4);
+    add(m, 'helium', used * 1.6);
+    add(m, 'plasma', used * 0.8);
+    settle(mix, t, oldCapacity, used * D.PN_BZASE_ENERGY);
+    return true;
+  },
+
+  antinoblium_replication(mix) {
+    const m = mix.moles;
+    const oldCapacity = heatCapacity(mix);
+    const others = totalMoles(mix) - m.antinoblium;
+    const last = others < D.MINIMUM_MOLE_COUNT;
+    const converted = last
+      ? others
+      : Math.min(m.antinoblium / D.ANTINOBLIUM_CONVERSION_DIVISOR, others);
+    for (const gas in m) {
+      if (gas === 'antinoblium') continue;
+      if (last) m[gas] = 0;
+      else m[gas] -= (converted * m[gas]) / others;
+    }
+    m.antinoblium += converted;
+    settle(mix, mix.temperature, oldCapacity, 0);
+    return !last;
+  },
+};
+
+const REACTIONS = DATA.reactions;
+const PRIORITIES = [1, 2, 3, 4];
+const BY_KEY = {};
+for (const id in REACTIONS) {
+  const { key, priority } = REACTIONS[id];
+  BY_KEY[key] ??= PRIORITIES.map(() => []);
+  BY_KEY[key][priority - 1].push(id);
+}
+
+/** Whether hyper-noblium keeps everything in the mix from reacting. */
+const isSuppressed = (mix) =>
+  mix.moles.hypernoblium >= D.REACTION_OPPRESSION_THRESHOLD &&
+  mix.temperature > D.REACTION_OPPRESSION_MIN_TEMP;
+
+/**
+ * One tick of reactions, changes the mix. Returns the ids of what happened.
+ * `turf` is for gas on the floor instead of in a pipe or a tank.
+ */
+function react(mix, { turf = false, strict = false } = {}) {
+  const happened = [];
+  const m = mix.moles;
+  const candidates = PRIORITIES.map(() => []);
+  for (const gas in m)
+    BY_KEY[gas]?.forEach((ids, i) => {
+      candidates[i].push(...ids);
+    });
+  if (isSuppressed(mix)) return happened;
+  const t = mix.temperature;
+  for (const id of candidates.flat()) {
+    const { min, max, needs } = REACTIONS[id];
+    if ((min && t < min) || (max && t > max)) continue;
+    let enough = true;
+    for (const gas in needs) enough &&= (m[gas] ?? 0) >= needs[gas];
+    if (enough && REACT[id](mix, { turf, strict })) happened.push(id);
+  }
+  if (happened.length) collectGarbage(mix);
+  return happened;
+}
+
+/** One tick of an electrolyzer on the turf of the mix. `power` is the sum of its servo tiers. */
+function electrolyze(mix, power, supermatterPower = 0) {
+  const m = mix.moles;
+  const adjust = (gas, amount) => {
+    add(m, gas, quantize(amount));
+    collectGarbage(mix);
+  };
+  if (m.water_vapor >= D.MINIMUM_MOLE_COUNT) {
+    const oldCapacity = heatCapacity(mix);
+    const amount = Math.min(m.water_vapor / 2, 2.5 * power ** 2);
+    adjust('water_vapor', -amount * 2);
+    adjust('o2', amount);
+    adjust('hydrogen', amount * 2);
+    settle(mix, mix.temperature, oldCapacity, 0);
+  }
+  if (
+    supermatterPower > D.POWER_PENALTY_THRESHOLD &&
+    m.hypernoblium >= D.MINIMUM_MOLE_COUNT
+  ) {
+    const oldCapacity = heatCapacity(mix);
+    const range =
+      D.CRITICAL_POWER_PENALTY_THRESHOLD - D.POWER_PENALTY_THRESHOLD;
+    const share = (supermatterPower - D.POWER_PENALTY_THRESHOLD) / range;
+    const amount = m.hypernoblium * Math.min(share, 1);
+    adjust('hypernoblium', -amount);
+    adjust('antinoblium', amount);
+    settle(mix, mix.temperature, oldCapacity, 0);
+  }
+  if (m.bz >= D.MINIMUM_MOLE_COUNT) {
+    const oldCapacity = heatCapacity(mix);
+    const heat =
+      (mix.temperature * power) / D.FIRE_MINIMUM_TEMPERATURE_TO_EXIST;
+    const amount = m.bz * (1 - E ** (-0.5 * heat));
+    adjust('bz', -amount);
+    adjust('o2', amount * 0.2);
+    adjust('halon', amount * 2);
+    settle(
+      mix,
+      mix.temperature,
+      oldCapacity,
+      amount * D.HALON_FORMATION_ENERGY,
+    );
+  }
+  collectGarbage(mix);
+}
+
+// Every way to make a gas, and what comes out of it under many conditions.
+//
+// A way of running a method is a "column" of the plan: what one run takes, gives and how long it lasts.
+// A run is one tile (or one machine) for one batch, or for a minute if gas flows through all the time.
+
+const PRESSURE_LIMIT = D.MAX_OUTPUT_PRESSURE;
+/** Filling, draining and filtering a chamber between two batches. */
+const TURNAROUND_SECONDS = 30;
+const LONGEST_BATCH = 3600;
+const FLOW_SECONDS = 60;
+/** Share of a tile that a scrubber cleans per tick, and that a siphoning one takes. */
+const SCRUB_RATIO = D.MAX_TRANSFER_RATE / D.CELL_VOLUME;
+
+const thermomachine = (tier) => ({
+  min: Math.max(D.T0C - (DATA.thermomachine.cooling + 2 * tier * 15), D.TCMB),
+  max: D.T20C + DATA.thermomachine.heating * 2 * tier,
+  capacity: 5000 * (2 * tier - 1) ** 2,
+});
+
+/** Tritium a chamber keeps from burning, for how many scrubbers there are per tile. */
+const scrubShare = (perTile) =>
+  1 - (1 - SCRUB_RATIO) ** Math.max(1, Math.round(9 * perTile));
+
+const FILLERS = ['n2', 'o2', 'co2', 'plasma', 'n2o', 'water_vapor'];
+
+/**
+ * makes: the gas it is for, the plan may use everything else that comes out too.
+ * temps: what to try, kept at that temperature unless it is `free`.
+ * params: name -> what to try. fill: the moles on one tile.
+ * jams: an exact mix can get stuck in the game, see jams() in reactions.js.
+ */
+const METHODS = {
+  n2o: {
+    title: 'Nitrous Oxide sentezi',
+    makes: 'n2o',
+    reaction: 'nitrousformation',
+    temps: [205, 225, 245],
+    params: { n: [20, 50, 150, 500, 1500, 5000] },
+    fill: ({ n }) => ({ n2: n, o2: Math.max(n / 2, 10), bz: 5.05 }),
+    note: 'BZ harcanmaz, karo başına 5 molün altına düşerse reaksiyon durur. Hepsi tek seferde dönüşür.',
+  },
+  bz: {
+    title: 'BZ sentezi',
+    makes: 'bz',
+    reaction: 'bzformation',
+    temps: [5, 20, 75, 100, 150, 220, 293],
+    params: { n: [10, 15, 30, 80, 200, 600], r: [0.7, 1, 1.5, 2, 2.6] },
+    fill: ({ n, r }) => ({ n2o: Math.max(n, 10), plasma: Math.max(n * r, 10) }),
+    note: 'Düşük basınç ve soğuk hızlandırır. Plasma, N2O miktarının 3 katını geçerse N2O boşa parçalanır.',
+  },
+  tritium: {
+    title: 'Tritium yakma odası',
+    makes: 'tritium',
+    reaction: 'plasmafire',
+    flow: true,
+    params: { o2: [40, 120, 250, 340] },
+    risk: 'Oda binlerce Kelvin olur. Isıya dayanıklı duvar gerekir, pencere kullanma.',
+    note: 'Oksijen/plasma oranı 96 altına düşerse tritium yerine CO2 çıkar. Oluşan tritium her tick yarı yarıya yanar, verimi scrubber sayısı belirler.',
+  },
+  co2: {
+    title: 'Plasma yakma',
+    makes: 'co2',
+    reaction: 'plasmafire',
+    temps: [450],
+    free: true,
+    params: { n: [20, 100, 500], r: [0.45, 1, 3, 10] },
+    fill: ({ n, r }) => ({ plasma: n, o2: n * r }),
+    risk: 'Yangın odası: gaz binlerce Kelvin’e çıkar.',
+    note: 'Yanan plasmanın 3/4’ü CO2, 1/4’ü su buharı olur.',
+  },
+  water_vapor: {
+    title: 'Hydrogen yakma',
+    makes: 'water_vapor',
+    reaction: 'h2fire',
+    temps: [450],
+    free: true,
+    params: { n: [20, 100, 400], r: [0.5, 1, 3, 10] },
+    fill: ({ n, r }) => ({ hydrogen: n, o2: n * r }),
+    risk: 'Çok sıcak ve hızlı yanar.',
+  },
+  pluoxium: {
+    title: 'Pluoxium sentezi',
+    makes: 'pluoxium',
+    reaction: 'pluox_formation',
+    temps: [80, 150, 220, 265],
+    params: { n: [20, 100, 300, 1000, 3000] },
+    fill: ({ n }) => ({ co2: n, o2: n / 2, tritium: n * 0.01 + 0.01 }),
+    note: 'Bir karışımda tick başına en çok 5 mol oluşur. Çok karolu oda, tek boru hattından karo sayısı kadar hızlıdır.',
+  },
+  pluoxium_halon: {
+    title: 'Halon ile oksijen soğurma',
+    makes: 'pluoxium',
+    reaction: 'halon_o2removal',
+    jams: true,
+    temps: [360, 550, 1000, 1350],
+    params: { n: [5, 20, 80] },
+    fill: ({ n }) => ({ halon: n, o2: n * 20 }),
+  },
+  nitrium: {
+    title: 'Nitrium sentezi',
+    makes: 'nitrium',
+    reaction: 'nitrium_formation',
+    temps: [1550, 3000, 6000],
+    params: { n: [20, 60, 200, 600, 1500] },
+    fill: ({ n }) => ({ tritium: 20 + n, n2: 10 + n, bz: 5 + n * 0.05 }),
+    note: 'Karo başına 20 tritium, 10 N2 ve 5 BZ altında durur. Oksijen karışırsa tritium yanar.',
+  },
+  freon: {
+    title: 'Freon sentezi',
+    makes: 'freon',
+    reaction: 'freonformation',
+    temps: [500, 565, 650, 750, 800, 900],
+    params: { n: [10, 50, 200, 800, 2500], r: [1, 1.5, 3] },
+    fill: ({ n, r }) => ({ plasma: 0.6 * n, co2: 0.3 * n * r, bz: 0.1 * n }),
+    note: 'En hızlı 800 K civarında oluşur. Tepkime ısı emer, ısıtıcı açık kalsın.',
+  },
+  hypernoblium: {
+    title: 'Hyper-Noblium yoğuşturma',
+    makes: 'hypernoblium',
+    reaction: 'nobformation',
+    temps: [9, 12, 14.5],
+    // Pipes in space do not get much colder than this.
+    coldest: 9,
+    params: {
+      n: [20, 100, 400, 1500, 4000],
+      t: [6, 15, 60, 250],
+      bz: [0, 5, 50, 250, 1000],
+    },
+    fill: ({ n, t, bz }) => ({ n2: 10 + n, tritium: t, bz }),
+    note: 'BZ harcanmaz. BZ ne kadar çoksa tritium tüketimi ve açığa çıkan ısı o kadar düşer. 15 K üstünde durur.',
+  },
+  healium: {
+    title: 'Healium sentezi',
+    makes: 'healium',
+    reaction: 'healium_formation',
+    jams: true,
+    temps: [80, 150, 220, 290],
+    params: { n: [10, 50, 200, 800, 2500] },
+    fill: ({ n }) => ({ freon: 2.75 * n, bz: 0.25 * n }),
+    note: 'Oksijen karışırsa freon yanar.',
+  },
+  proto_nitrate: {
+    title: 'Proto-Nitrate sentezi',
+    makes: 'proto_nitrate',
+    reaction: 'proto_nitrate_formation',
+    jams: true,
+    temps: [5200, 7500, 9500],
+    params: { n: [5, 20, 40, 73, 110] },
+    fill: ({ n }) => ({ hydrogen: 2 * n, pluoxium: 0.2 * n }),
+    note: 'Karo başına 150 molden az hydrogen koy: üstünde hydrogen yarı verimli tepkimeye kayar.',
+  },
+  proto_nitrate_h2: {
+    title: 'Proto-Nitrate çoğaltma',
+    makes: 'proto_nitrate',
+    reaction: 'proto_nitrate_hydrogen_response',
+    temps: [160, 293, 500],
+    params: { n: [20, 100, 400, 1500], s: [5, 30] },
+    fill: ({ n, s }) => ({ proto_nitrate: s, hydrogen: 150 + n }),
+    note: 'Her sıcaklıkta çalışır ama 2 hydrogen yalnız 1 Proto-Nitrate verir. Karo başına 150 hydrogen altında durur.',
+  },
+  zauker: {
+    title: 'Zauker sentezi',
+    makes: 'zauker',
+    reaction: 'zauker_formation',
+    temps: [51000, 60000, 74000],
+    params: { n: [5, 10, 17, 25] },
+    fill: ({ n }) => ({ nitrium: n, hypernoblium: 0.0205 * n + 0.01 }),
+    risk: 'Azota değen Zauker parçalanır ve ısı verir.',
+    note: 'Karo başına 5 mol Hyper-Noblium her tepkimeyi durdurur. İçeride N2 kalmasın.',
+  },
+  helium: {
+    title: 'Proto-Nitrate ile BZ parçalama',
+    makes: 'helium',
+    reaction: 'proto_nitrate_bz_response',
+    temps: [264, 270, 277],
+    params: { n: [10, 50, 200, 800, 2500], r: [0.1, 0.5, 1, 3] },
+    fill: ({ n, r }) => ({ bz: n, proto_nitrate: n * r }),
+    note: 'Proto-Nitrate harcanmaz. 260–280 K dışına çıkınca durur ve tepkime ısı verir, soğutucu şart.',
+    risk: 'Ortama radyasyon ve halüsinasyon yayar.',
+  },
+  hydrogen_tritium: {
+    title: 'Tritiumu hydrogene çevirme',
+    makes: 'hydrogen',
+    reaction: 'proto_nitrate_tritium_response',
+    temps: [160, 220, 300, 335],
+    params: { n: [10, 50, 200, 800], r: [0.02, 0.1, 0.4] },
+    fill: ({ n, r }) => ({ tritium: n, proto_nitrate: n * r }),
+    risk: 'Ortama radyasyon yayar.',
+  },
+  hydrogen: {
+    title: 'Su buharı elektrolizi',
+    makes: 'hydrogen',
+    electrolyzer: true,
+    temps: [320, 350],
+    params: { n: [20, 100, 400, 1500] },
+    fill: ({ n }) => ({ water_vapor: n }),
+    note: 'Her karoda bir elektrolizör varsayılır. 303 K altında su buharı yere yoğuşur, 373 K üstünde ürün yanar.',
+    risk: 'Hydrogen ve oksijen aynı odada oluşur, kıvılcımdan uzak tut.',
+  },
+  halon: {
+    title: 'BZ elektrolizi',
+    makes: 'halon',
+    electrolyzer: true,
+    temps: [220, 293, 335],
+    params: { n: [10, 50, 200, 800, 2500] },
+    fill: ({ n }) => ({ bz: n }),
+    note: 'Her karoda bir elektrolizör varsayılır. 343 K üstünde halon, çıkan oksijeni yutar.',
+  },
+  n2o_split: {
+    title: 'N2O parçalama',
+    makes: 'o2',
+    reaction: 'nitrous_decomp',
+    temps: [1410, 5000, 20000],
+    params: { n: [50, 200, 600] },
+    fill: ({ n }) => ({ n2o: n }),
+  },
+  antinoblium_zap: {
+    title: 'Supermatter arkıyla Anti-Noblium',
+    makes: 'antinoblium',
+    supermatter: true,
+    temps: [293],
+    params: { n: [1, 10, 100, 500] },
+    fill: ({ n }) => ({ hypernoblium: n }),
+    note: 'Supermatter gücü 9000 MeV iken arkın vurduğu karodaki Hyper-Noblium tamamen dönüşür. 5000 MeV altında hiç dönüşmez.',
+    risk: 'Bu güçte supermatter kararsızdır.',
+  },
+  ...Object.fromEntries(
+    FILLERS.map((gas) => [
+      `antinoblium_${gas}`,
+      {
+        title: 'Anti-Noblium çoğaltma',
+        makes: 'antinoblium',
+        reaction: 'antinoblium_replication',
+        temps: [293],
+        params: { n: [50, 500, 2500], s: [0.5, 5, 50, 300] },
+        fill: ({ n, s }) => ({ antinoblium: s, [gas]: n }),
+        note: 'Tohum her tick kendinin 1/90’ı kadar gazı Anti-Noblium’a çevirir, bu yüzden giderek hızlanır.',
+        risk: 'Değdiği her gazı dönüştürür. Ana hatta kaçırma.',
+      },
+    ]),
+  ),
+};
+
+const amount = (moles, gas) => moles[gas] ?? 0;
+
+/** Whether a run can be made smaller without a reaction stopping for want of gas. */
+function smallestScale({ reaction }, start, end) {
+  if (!reaction) return 0.02;
+  let scale = 0.02;
+  const { needs } = DATA.reactions[reaction];
+  for (const gas in needs)
+    if (needs[gas] > 0.1) {
+      const least = Math.min(amount(start, gas), amount(end, gas));
+      scale = Math.max(scale, needs[gas] / Math.max(least, 1e-9));
+    }
+  return Math.min(scale, 1);
+}
+
+function finish(id, params, column) {
+  const net = {};
+  for (const gas of new Set([
+    ...Object.keys(column.start),
+    ...Object.keys(column.end),
+  ])) {
+    const change = amount(column.end, gas) - amount(column.start, gas);
+    if (Math.abs(change) > 1e-6) net[gas] = change;
+  }
+  return {
+    id,
+    params,
+    net,
+    makes: METHODS[id]?.makes,
+    slots: 'tile',
+    ...column,
+  };
+}
+
+/** Plays a batch. `watch(tick, mix)` sees every tick, return true to stop. */
+function playBatch(id, params, env, scale, ticks, watch) {
+  const method = METHODS[id];
+  const fill = method.fill(params);
+  for (const gas in fill)
+    if (fill[gas] > 0) fill[gas] *= scale;
+    else delete fill[gas];
+  const mix = createMix(fill, params.T);
+  let heat = 0;
+  for (let tick = 1; tick <= ticks; tick++) {
+    if (method.electrolyzer) electrolyze(mix, 2 * env.tier);
+    else if (method.supermatter)
+      electrolyze(mix, 0, D.CRITICAL_POWER_PENALTY_THRESHOLD);
+    const happened = react(mix, { turf: true });
+    const active = happened.length || method.electrolyzer || method.supermatter;
+    if (!method.free) {
+      heat += heatCapacity(mix) * (mix.temperature - params.T);
+      mix.temperature = params.T;
+    }
+    if (watch(tick, mix, heat) || !active) break;
+  }
+  return mix;
+}
+
+const nextStop = (tick) => Math.max(tick + 1, Math.round(tick * 1.35));
+
+/** Columns for ending the batch at different moments. */
+function batchColumns(id, params, env) {
+  const method = METHODS[id];
+  const start = {};
+  const fill = method.fill(params);
+  let total = 0;
+  let capacity = 0;
+  for (const gas in fill)
+    if (fill[gas] > 0) {
+      start[gas] = fill[gas];
+      total += fill[gas];
+      capacity += fill[gas] * DATA.gases[gas].heat;
+    }
+  if (total > molesAt(PRESSURE_LIMIT, params.T, D.CELL_VOLUME)) return [];
+  const columns = [];
+  let stop = 1;
+  let best = amount(start, method.makes);
+  let last = best;
+  let previous = null;
+  const save = (tick, moles, temperature, heat) => {
+    if (amount(moles, method.makes) <= Math.max(best * 1.01, 1e-3)) return;
+    best = amount(moles, method.makes);
+    columns.push(
+      finish(id, params, {
+        ticks: tick,
+        start,
+        end: moles,
+        heat,
+        capacity,
+        temperature: params.T,
+        endTemperature: temperature,
+        pressure: (total * D.R_IDEAL_GAS_EQUATION * params.T) / D.CELL_VOLUME,
+        smallest: smallestScale(method, start, moles),
+      }),
+    );
+  };
+  playBatch(id, params, env, 1, LONGEST_BATCH, (tick, mix, heat) => {
+    const now = amount(mix.moles, method.makes);
+    if (now <= last * (1 + 1e-6)) {
+      // Nothing more comes out, the tick before was the last useful one.
+      if (previous) save(...previous);
+      return true;
+    }
+    last = now;
+    previous = [tick, { ...mix.moles }, mix.temperature, heat];
+    if (tick < stop) return false;
+    stop = nextStop(tick);
+    save(...previous);
+    return false;
+  });
+  if (previous) save(...previous);
+  return columns;
+}
+
+/** Tritium chamber: oxygen and plasma flow in, scrubbers take out what is made. */
+function playTritium({ o2 }, env, watch) {
+  const kept = 1 - scrubShare(env.scrubbers);
+  const plasma = o2 / 100;
+  const mix = createMix({ o2, plasma }, 1700);
+  const m = mix.moles;
+  for (let tick = 1; tick <= 600; tick++) {
+    const flows = { in: {}, out: {}, recycled: {} };
+    // A siphon keeps the chamber from getting too hot, what it takes comes back cooled.
+    for (const gas in m) {
+      const taken = m[gas] * SCRUB_RATIO;
+      m[gas] -= taken;
+      flows.recycled[gas] = taken;
+    }
+    const capacity = heatCapacity(mix);
+    const added = { o2: o2 - m.o2, plasma: plasma - amount(m, 'plasma') };
+    let heat = 0;
+    for (const gas in added) {
+      m[gas] = amount(m, gas) + added[gas];
+      heat += added[gas] * DATA.gases[gas].heat;
+    }
+    flows.in = added;
+    mix.temperature =
+      (mix.temperature * capacity + D.T20C * heat) / (capacity + heat);
+    react(mix, { turf: true });
+    for (const gas of ['tritium', 'water_vapor']) {
+      if (!m[gas]) continue;
+      flows.out[gas] = m[gas] * (1 - kept);
+      m[gas] *= kept;
+    }
+    watch(tick, mix, flows);
+  }
+  return mix;
+}
+
+function tritiumColumn(params, env) {
+  const net = {};
+  const count = (gas, moles) => {
+    net[gas] = amount(net, gas) + moles;
+  };
+  const measured = 200;
+  const mix = playTritium(params, env, (tick, _, flows) => {
+    if (tick <= 600 - measured) return;
+    for (const gas in flows.in) count(gas, -flows.in[gas]);
+    for (const gas in flows.out) count(gas, flows.out[gas]);
+    // Tritium in the siphoned gas goes on burning in the pipes.
+    for (const gas of ['o2', 'plasma', 'water_vapor'])
+      count(gas, amount(flows.recycled, gas));
+  });
+  if (pressure(mix) > PRESSURE_LIMIT) return [];
+  for (const gas in net) net[gas] *= FLOW_SECONDS / (measured * TICK_SECONDS);
+  const start = { o2: params.o2, plasma: params.o2 / 100 };
+  return [
+    {
+      id: 'tritium',
+      params,
+      net,
+      start,
+      end: start,
+      makes: 'tritium',
+      slots: 'tile',
+      flow: true,
+      ticks: FLOW_SECONDS / TICK_SECONDS,
+      heat: 0,
+      capacity: 0,
+      temperature: mix.temperature,
+      endTemperature: mix.temperature,
+      pressure: pressure(mix),
+      smallest: 0.2,
+    },
+  ];
+}
+
+/** Which temperatures to try: what thermomachines reach, unless the reaction needs more. */
+function usableTemps({ temps, reaction }, env) {
+  const { min, max } = thermomachine(env.tier);
+  const within = temps.filter((t) => t >= min + 5 && t <= max - 5);
+  if (within.length) return within;
+  const limits = DATA.reactions[reaction];
+  // Something between two values can still be in reach.
+  if (limits) {
+    const low = Math.max(limits.min ?? 0, min + 5);
+    const high = Math.min(limits.max ?? Infinity, max - 5);
+    if (low < high) return [Math.min(low * 1.02, (low + high) / 2)];
+  }
+  return temps;
+}
+
+/** 'cold' or 'hot' if thermomachines cannot get there. */
+const beyondThermomachine = (temperature, env) => {
+  const { min, max } = thermomachine(env.tier);
+  if (temperature < min) return 'cold';
+  return temperature > max ? 'hot' : null;
+};
+
+const available = (method, env) =>
+  !method.supermatter || Boolean(env.supermatter);
+
+function methodColumns(id, env) {
+  const method = METHODS[id];
+  if (!available(method, env)) return [];
+  let combos = method.flow
+    ? [{}]
+    : usableTemps(method, env).map((T) => ({ T }));
+  for (const name in method.params)
+    combos = combos.flatMap((combo) =>
+      method.params[name].map((value) => ({ ...combo, [name]: value })),
+    );
+  return combos.flatMap((params) => columnsAt(id, params, env));
+}
+
+const columnsAt = (id, params, env) =>
+  METHODS[id].flow ? tritiumColumn(params, env) : batchColumns(id, params, env);
+
+/** The same method under slightly different conditions. */
+function neighbours(column, env, step) {
+  const method = METHODS[column.id];
+  if (!method) return [];
+  const found = [];
+  const limits = DATA.reactions[method.reaction];
+  const machine = thermomachine(env.tier);
+  const beyond = method.flow || beyondThermomachine(column.params.T, env);
+  for (const name in column.params)
+    for (const factor of [1 / (1 + step), 1 + step]) {
+      let value = column.params[name] * factor;
+      // Easier to type into a thermomachine.
+      if (name === 'T' && value > 20) value = Math.round(value);
+      if (name === 'T') {
+        if (method.free || method.electrolyzer) continue;
+        if (value < (method.coldest ?? (limits?.min ?? 0) * 1.01)) continue;
+        if (value > (limits?.max ?? Infinity) * 0.99) continue;
+        if (!beyond && (value < machine.min + 5 || value > machine.max - 5))
+          continue;
+      }
+      found.push(
+        ...columnsAt(column.id, { ...column.params, [name]: value }, env),
+      );
+    }
+  return found;
+}
+
+// --- Crystallizer ---------------------------------------------------------------------------------
+
+/** What the crystallizer does with a recipe at the best temperature. */
+function crystallizer(id) {
+  const recipe = DATA.recipes[id];
+  const total = Object.values(recipe.needs).reduce((sum, n) => sum + n, 0);
+  const size = Math.round(Math.log10(total * 0.1) * 100) / 100;
+  const ticks = Math.ceil(100 / ((D.MIN_PROGRESS_AMOUNT * 5) / size));
+  const gain = (D.MIN_PROGRESS_AMOUNT * 4.5) / size;
+  const median = recipe.max === null ? null : (recipe.min + recipe.max) / 2;
+  // Without a highest temperature there is no middle to aim for.
+  const loss = median === null ? 0 : Math.max(-85, -gain * ticks);
+  const band =
+    median === null
+      ? [recipe.min, null]
+      : [
+          Math.max(median * D.MIN_DEVIATION_RATE, recipe.min),
+          Math.min(median * D.MAX_DEVIATION_RATE, recipe.max),
+        ];
+  return {
+    recipe,
+    ticks,
+    band,
+    temperature: median ?? Math.max(recipe.min, D.T20C),
+    used: 1 + loss / 100,
+    quality: Math.min(Math.max(50 - loss, 0), 100),
+    heat: recipe.energy * ticks,
+  };
+}
+
+function crystallizerColumn(id) {
+  const { recipe, ticks, used, heat, temperature } = crystallizer(id);
+  const net = { [`item:${id}`]: recipe.amount };
+  const end = {};
+  for (const gas in recipe.needs) {
+    net[gas] = -recipe.needs[gas] * used;
+    end[gas] = recipe.needs[gas] * (1 - used);
+  }
+  const capacity = Object.entries(recipe.needs).reduce(
+    (sum, [gas, n]) => sum + n * DATA.gases[gas].heat,
+    0,
+  );
+  return {
+    id: `item:${id}`,
+    params: { recipe: id },
+    net,
+    start: { ...recipe.needs },
+    end,
+    makes: `item:${id}`,
+    slots: 'one',
+    whole: true,
+    ticks,
+    heat,
+    capacity,
+    temperature,
+    endTemperature: temperature,
+    pressure: null,
+    smallest: 1,
+  };
+}
+
+// --- HFR ------------------------------------------------------------------------------------------
+
+/** Moles of a moderator that turn its effect on, per power level. */
+const MODERATORS = [
+  null,
+  { plasma: 100, bz: 150 },
+  { plasma: 50, proto_nitrate: 20 },
+  { plasma: 10, bz: 100, proto_nitrate: 15 },
+  { plasma: 50, bz: 100, proto_nitrate: 15 },
+  { plasma: 100, bz: 100, proto_nitrate: 50 },
+  { plasma: 30, bz: 10, proto_nitrate: 50 },
+];
+/** What the fuel gives per power level: [which of its six gases, factor, needs plasma]. */
+const FUEL_OUTPUT = [
+  [],
+  [
+    [0, 0.95],
+    [1, 0.75],
+  ],
+  [
+    [0, 1.65],
+    [1, 1],
+    [2, 1.15, true],
+  ],
+  [
+    [1, 0.5],
+    [2, 0.45],
+  ],
+  [
+    [2, 1.65],
+    [3, 1.25],
+    [4, 1.15, true],
+  ],
+  [
+    [3, 0.65],
+    [4, 1],
+    [5, 0.75],
+  ],
+  [
+    [4, 0.35],
+    [5, 1],
+  ],
+];
+/**
+ * What a moderator adds on top. Below level 6 the game adds to the moderator what it should use up,
+ * that is copied here as it is.
+ */
+const L3 = {
+  plasma: { freon: 0.15, nitrium: 1.05, plasma: 0.45 },
+  proto_nitrate: { nitrium: 1.25, halon: 1.15, proto_nitrate: 1.55 },
+  bz: { healium: 1.5, proto_nitrate: 1.5 },
+};
+const MODERATOR_OUTPUT = [
+  {},
+  { plasma: { n2o: 0.5, plasma: 0.85 }, bz: { halon: 0.55, bz: 0.95 } },
+  {
+    plasma: { bz: 1.8, plasma: 1.75 },
+    proto_nitrate: { nitrium: 1.05, proto_nitrate: 1.35 },
+  },
+  L3,
+  L3,
+  {
+    plasma: { freon: 0.25, plasma: 1.45 },
+    proto_nitrate: { nitrium: 1.95, pluoxium: 1, proto_nitrate: 1.35 },
+    bz: { healium: 1, freon: 1.15 },
+  },
+  {
+    plasma: { bz: 1.15, plasma: -1.45 },
+    proto_nitrate: { zauker: 5.35, nitrium: 2.15, proto_nitrate: -3.35 },
+    bz: {},
+  },
+];
+/** Moles of each fuel gas to keep in the core, and how much of the first product counts as "dirty". */
+const CORE_FUEL = 250;
+const DIRTY_CORE = 0.5;
+/** A guess at how long it takes to get one power level higher, the reactor itself is not simulated. */
+const LEVEL_SECONDS = 300;
+
+function hfrColumn(fuelId, level, moderator, breeding) {
+  const fuel = DATA.fuels[fuelId];
+  // The most heat there can be with the conductor at 500, that limits what is made.
+  const heat = 5 * 10 ** level * 5 * fuel.heat;
+  const limit =
+    level === 3 || level === 4 ? heat / 1000 : (heat * 2) / 10 ** (level + 1);
+  const injection = breeding
+    ? 1
+    : Math.min(150, limit / (0.05 * level), 600 / level);
+  const rate = Math.min(Math.max(injection * 0.05 * level, 0.05), 30);
+  const made = Math.min(limit, rate) * fuel.production;
+  const used = rate * 0.85 * fuel.consumption;
+  const net = {};
+  const add = (gas, perSecond) => {
+    net[gas] = amount(net, gas) + perSecond * FLOW_SECONDS;
+  };
+  for (const gas of fuel.fuel) add(gas, -used);
+  for (const gas of fuel.primary) add(gas, used * 0.5);
+  for (const [tier, factor, needsPlasma] of FUEL_OUTPUT[level])
+    if (!needsPlasma || moderator.plasma) add(fuel.tiers[tier], made * factor);
+  for (const gas in moderator) {
+    const output = MODERATOR_OUTPUT[level][gas];
+    for (const product in output) add(product, made * output[product]);
+    add(gas, -moderator[gas] * 0.0005 * level);
+  }
+  if (breeding) {
+    const dirty = DIRTY_CORE / injection;
+    add(
+      'antinoblium',
+      level === 5 ? (dirty * 0.9) / 0.065 : Math.min(dirty / 0.045, 10),
+    );
+  }
+  const start = { ...moderator };
+  for (const gas of fuel.fuel) start[gas] = amount(start, gas) + CORE_FUEL;
+  if (breeding) start[fuel.primary[0]] = amount(start, fuel.primary[0]) + 650;
+  return {
+    id: `hfr:${fuelId}:${level}:${Object.keys(moderator).join('+')}${breeding ? ':breed' : ''}`,
+    params: { fuel: fuelId, level, moderator, injection, breeding },
+    net,
+    start,
+    end: start,
+    makes: null,
+    slots: 'one',
+    flow: true,
+    ticks: FLOW_SECONDS / TICK_SECONDS,
+    heat: 0,
+    capacity: 0,
+    startup: LEVEL_SECONDS * level,
+    temperature: 10 ** (level + 1),
+    endTemperature: 10 ** (level + 1),
+    pressure: null,
+    smallest: 0.1,
+  };
+}
+
+function hfrColumns() {
+  const columns = [];
+  for (const fuel in DATA.fuels)
+    for (let level = 1; level <= 6; level++) {
+      let sets = [{}];
+      for (const gas in MODERATORS[level])
+        sets = sets.flatMap((set) => [
+          set,
+          { ...set, [gas]: MODERATORS[level][gas] * 1.1 },
+        ]);
+      for (const moderator of sets)
+        columns.push(hfrColumn(fuel, level, moderator, false));
+      if (level === 5)
+        columns.push(hfrColumn(fuel, 5, { plasma: 110, bz: 110 }, true));
+      if (level === 6) columns.push(hfrColumn(fuel, 6, { bz: 11 }, true));
+    }
+  return columns;
+}
+
+/** What a column costs for one mole (or a minute): every number is better when it is lower. */
+function costs(column) {
+  const unit = column.net[column.makes] > 0 ? column.net[column.makes] : 1;
+  const list = [
+    column.ticks / unit,
+    column.flow ? 1 : Math.abs(column.heat) / unit,
+  ];
+  for (const gas in DATA.gases) {
+    const net = amount(column.net, gas);
+    if (gas !== column.makes) list.push(-net / unit);
+    list.push(
+      Math.min(amount(column.start, gas), amount(column.end, gas)) / unit,
+    );
+  }
+  return { list, unit };
+}
+
+/** Leaves out columns that are not better in anything than another one of about the same size. */
+function prune(columns, slack = 0.03) {
+  const kept = [];
+  const rated = columns
+    .map((column) => ({ column, ...costs(column) }))
+    .sort((a, b) => a.list[0] - b.list[0]);
+  for (const item of rated) {
+    const beaten = kept.some(
+      ({ list, unit }) =>
+        unit < item.unit * 1.5 &&
+        unit > item.unit / 1.5 &&
+        list.every(
+          (cost, i) =>
+            cost <= item.list[i] + slack * Math.abs(item.list[i]) + 1e-6,
+        ),
+    );
+    if (!beaten) kept.push(item);
+  }
+  return kept.map(({ column }) => column);
+}
+
+/** Everything that can be done with this equipment, without the HFR. */
+const allColumns = (env) =>
+  Object.keys(METHODS).flatMap((id) => prune(methodColumns(id, env)));
+
+/** Heat the thermomachines have to move in one run, with the gas arriving at room temperature. */
+function heatLoad(column) {
+  let warming = 0;
+  for (const gas in column.net)
+    if (column.net[gas] < 0 && DATA.gases[gas])
+      warming -= column.net[gas] * DATA.gases[gas].heat;
+  return {
+    reaction: column.heat,
+    warming: column.flow ? 0 : warming * (column.temperature - D.T20C),
+  };
+}
+
+/** Joules per second that the thermomachines can move at this temperature, or null if they cannot. */
+function heatPower(column, load, tiles, env) {
+  if (column.flow || beyondThermomachine(column.temperature, env)) return null;
+  const { min, max, capacity } = thermomachine(env.tier);
+  const gas = Math.max(column.capacity * tiles, 1);
+  const shared = (capacity * gas) / (capacity + gas);
+  const distance =
+    load > 0 ? column.temperature - min : max - column.temperature;
+  return (env.machines * shared * Math.max(distance, 1)) / TICK_SECONDS;
+}
+
+// Finds the chain of stages that makes a target out of the raw gases.
+//
+// A linear program picks how many runs of which column to do so that no gas ends below zero. What it
+// cannot see on its own are one-time costs: the gas that stays in a chamber at the end, and batches
+// that take as long half full. Those are spread over the runs of the previous answer, and it is solved
+// again until the answer stays the same.
+
+const TINY = 1e-9;
+const ROUNDS = 10;
+/** Conditions of one method that stay in the running between looks at all of them. */
+const SHORTLIST = 14;
+/** How many HFR setups are looked at more closely. */
+const SETUPS = 6;
+/** How many ways without one of the methods are worked out. */
+const ALTERNATIVES = 5;
+const REFINEMENTS = [0.35, 0.15, 0.06];
+/** Fewest minutes a tile of a burn chamber should be running, before it takes more tiles. */
+const FLOW_MINUTES = 5;
+
+/**
+ * Minimises cost·x with rows·x >= demand and x >= 0, for costs that are not negative.
+ * `rows` are Float64Arrays. Returns x, or the index of a row that cannot be met.
+ */
+function solve(cost, rows, demand) {
+  const n = cost.length;
+  const m = rows.length;
+  // The dual simplex method: all slacks is a start that is optimal, but not yet possible.
+  const width = n + m + 1;
+  const table = rows.map((row, i) => {
+    const line = new Float64Array(width);
+    for (let j = 0; j < n; j++) line[j] = -row[j];
+    line[n + i] = 1;
+    line[width - 1] = -demand[i];
+    return line;
+  });
+  const reduced = new Float64Array(width);
+  // Different costs for everything, so that it cannot go around in circles.
+  for (let j = 0; j < n; j++) reduced[j] = cost[j] + 1e-10 * (1 + (j % 97));
+  const basis = rows.map((_, i) => n + i);
+  const tolerance = 1e-7;
+  for (let step = 0; step < 2000; step++) {
+    let leaving = -1;
+    let worst = 0;
+    for (let i = 0; i < m; i++) {
+      const lack = -table[i][width - 1] / (1 + Math.abs(demand[i]));
+      if (lack > tolerance && lack > worst) {
+        worst = lack;
+        leaving = i;
+      }
+    }
+    if (leaving < 0) {
+      const x = new Float64Array(n);
+      for (let i = 0; i < m; i++)
+        if (basis[i] < n) x[basis[i]] = Math.max(table[i][width - 1], 0);
+      // What one more of each demand would cost.
+      return { x, reduced, prices: reduced.slice(n, n + m) };
+    }
+    const line = table[leaving];
+    let entering = -1;
+    let least = Infinity;
+    for (let j = 0; j < width - 1; j++) {
+      if (line[j] >= -1e-9) continue;
+      const ratio = reduced[j] / -line[j];
+      if (
+        ratio < least - 1e-13 ||
+        (ratio < least + 1e-13 && line[j] < line[entering])
+      ) {
+        least = ratio;
+        entering = j;
+      }
+    }
+    if (entering < 0) return { impossible: leaving };
+    const pivot = line[entering];
+    for (let j = 0; j < width; j++) line[j] /= pivot;
+    for (let i = 0; i < m; i++) {
+      const factor = i === leaving ? 0 : table[i][entering];
+      if (factor)
+        for (let j = 0; j < width; j++) table[i][j] -= factor * line[j];
+    }
+    const factor = reduced[entering];
+    if (factor)
+      for (let j = 0; j < width - 1; j++)
+        reduced[j] = Math.max(reduced[j] - factor * line[j], 0);
+    basis[leaving] = entering;
+  }
+  return { impossible: -1 };
+}
+
+const sum = (values) => Object.values(values).reduce((a, b) => a + b, 0);
+
+/** How `runs` of a column are split into batches on tiles. */
+function arrange(column, runs, env) {
+  const most = column.slots === 'one' ? 1 : (column.tiles ?? env.tiles);
+  if (column.flow) {
+    const tiles = Math.min(most, Math.max(1, Math.ceil(runs / FLOW_MINUTES)));
+    return { tiles, batches: 1, scale: runs / tiles, runs };
+  }
+  if (column.whole)
+    return {
+      tiles: 1,
+      batches: Math.ceil(runs - 1e-6),
+      scale: 1,
+      runs: Math.ceil(runs - 1e-6),
+    };
+  const real = Math.max(runs, column.smallest);
+  const batches = Math.max(1, Math.ceil(real / most - 1e-6));
+  let best = null;
+  // Full tiles are closest to what was calculated.
+  for (let b = batches; b <= batches + 2; b++) {
+    const tiles = Math.max(1, Math.ceil(real / b - 1e-6));
+    const scale = real / (b * tiles);
+    if (!best || scale > best.scale + 0.03) best = { tiles, batches: b, scale };
+  }
+  // A run that is too small would not react to the end, then make a bit more.
+  best.scale = Math.min(Math.max(best.scale, column.smallest), 1);
+  return { ...best, runs: best.tiles * best.batches * best.scale };
+}
+
+/** Seconds, and the gas that is left in the chamber, for a number of runs. */
+function totals(column, runs, env) {
+  const plan = arrange(column, runs, env);
+  const load = heatLoad(column);
+  const heat = (load.reaction + load.warming) * plan.runs;
+  const power = heatPower(column, heat, plan.tiles, env);
+  const reacting = column.flow
+    ? (plan.runs / plan.tiles) * 60
+    : plan.batches * column.ticks * 0.5;
+  const moving = power ? Math.abs(heat) / power : 0;
+  const pauses = column.flow
+    ? (column.startup ?? 0)
+    : plan.batches * TURNAROUND_SECONDS;
+  const left = {};
+  const share = column.flow ? plan.tiles : plan.tiles * plan.scale;
+  for (const gas in column.start) {
+    const kept = Math.min(column.start[gas], column.end[gas] ?? 0) * share;
+    if (kept > TINY) left[gas] = kept;
+  }
+  return {
+    ...plan,
+    left,
+    heat,
+    power,
+    seconds: Math.max(reacting, moving) + pauses,
+    heatLimited: moving > reacting * 1.05,
+  };
+}
+
+/** Which gases can be had at all, starting from the stock. */
+function reachable(columns, stock) {
+  const known = new Set(Object.keys(stock).filter((gas) => stock[gas] > 0));
+  let waiting = columns;
+  for (;;) {
+    const ready = [];
+    const rest = [];
+    for (const column of waiting)
+      (Object.keys(column.start).every((gas) => known.has(gas))
+        ? ready
+        : rest
+      ).push(column);
+    if (!ready.length)
+      return { known, usable: columns.filter((c) => !rest.includes(c)) };
+    // Reachable is about kinds of gas, columns of one method share them.
+    for (const column of ready)
+      for (const gas in column.net) if (column.net[gas] > 0) known.add(gas);
+    waiting = rest;
+  }
+}
+
+/** The conditions of every method that are closest to being worth it, and what was chosen. */
+function shortlist(columns, chosen, reduced) {
+  const methods = new Map();
+  columns.forEach((column, j) => {
+    if (!methods.has(column.id)) methods.set(column.id, []);
+    methods
+      .get(column.id)
+      .push({ column, rank: chosen.has(column) ? -1 : reduced[j] });
+  });
+  return [...methods.values()].flatMap((all) =>
+    all
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, SHORTLIST)
+      .map(({ column }) => column),
+  );
+}
+
+/** One answer for a set of columns and what raw gas and time are worth. */
+function optimise(problem, columns, weights, start) {
+  const { demand, stock, env, limit = stock, rough = false } = problem;
+  const gases = [
+    ...new Set([...Object.keys(DATA.gases), ...Object.keys(demand)]),
+  ];
+  const raws = Object.keys(stock).filter((gas) => stock[gas] > 0);
+  // What makes more of a gas that it needs itself to start: the first of it has to come from elsewhere.
+  const grows = (column, gas) => gas in column.start && column.net[gas] > 0;
+  const seeds = new Map();
+  for (const column of columns)
+    for (const gas in column.start)
+      if (grows(column, gas) && !seeds.has(gas)) seeds.set(gas, seeds.size);
+  const target = Math.max(...Object.values(demand));
+  const everything = columns;
+  let flow = start?.flow ?? {};
+  let best = null;
+  let runsBefore = start?.chosen ?? new Map();
+  const extra = {};
+  for (let round = 0; round < ROUNDS; round++) {
+    const n = columns.length + raws.length;
+    const rows = gases.map(() => new Float64Array(n));
+    const row = Object.fromEntries(gases.map((gas, i) => [gas, rows[i]]));
+    const cost = new Float64Array(n);
+    const scales = new Float64Array(n);
+    const seedRows = [...seeds].map(() => new Float64Array(n));
+    columns.forEach((column, j) => {
+      // How many runs there would be, to know how one-time costs spread.
+      const main =
+        column.makes && column.net[column.makes] > 0 ? column.makes : null;
+      const gives = main ? column.net[main] : 0;
+      const expected =
+        runsBefore.get(column) ??
+        (gives ? (flow[main] ?? target) / gives : column.flow ? 10 : 1);
+      const runs = Math.max(expected, TINY);
+      const all = totals(column, runs, env);
+      const share = all.runs / runs;
+      const unit = gives ? 1 / gives : 1 / Math.max(sum(column.start), 1);
+      scales[j] = unit;
+      for (const gas in column.net)
+        row[gas][j] =
+          column.net[gas] * unit * (column.net[gas] < 0 ? share : 1);
+      for (const gas in all.left) row[gas][j] -= (all.left[gas] / runs) * unit;
+      for (const gas in column.net) {
+        if (!(column.net[gas] > 0) || !seeds.has(gas)) continue;
+        const filled = all.tiles * (column.flow ? 1 : all.scale);
+        seedRows[seeds.get(gas)][j] = grows(column, gas)
+          ? ((-column.start[gas] * filled) / runs) * unit
+          : column.net[gas] * unit;
+      }
+      cost[j] =
+        ((weights.time * all.seconds + (weights.step ?? 0)) / runs) * unit;
+    });
+    raws.forEach((gas, i) => {
+      const j = columns.length + i;
+      scales[j] = 1;
+      row[gas][j] = 1;
+      cost[j] = weights.raw / stock[gas];
+      const most = new Float64Array(n);
+      most[j] = -1;
+      rows.push(most);
+      if (seeds.has(gas)) seedRows[seeds.get(gas)][j] = 1;
+    });
+    rows.push(...seedRows);
+    // Costs around one keep the tolerances of the solver meaningful.
+    const top = Math.max(...cost.filter((c) => c > 0), TINY);
+    const answer = solve(
+      cost.map((c) => c / top),
+      rows,
+      [
+        ...gases.map((gas) => (demand[gas] ?? 0) + (extra[gas] ?? 0)),
+        ...raws.map((gas) => -limit[gas]),
+        ...seedRows.map(() => 0),
+      ],
+    );
+    if (!answer.x) {
+      if (best) break;
+      if (columns !== everything) {
+        columns = everything;
+        continue;
+      }
+      // Residue may be what makes it impossible, the next round knows better how much there is.
+      return {
+        impossible:
+          gases[answer.impossible] ??
+          raws[answer.impossible - gases.length] ??
+          null,
+      };
+    }
+    const chosen = new Map();
+    flow = {};
+    columns.forEach((column, j) => {
+      const runs = answer.x[j] * scales[j];
+      if (runs <= 1e-7) return;
+      chosen.set(column, runs);
+      for (const gas in column.net)
+        if (column.net[gas] > 0)
+          flow[gas] = (flow[gas] ?? 0) + column.net[gas] * runs;
+    });
+    const result = assess(problem, chosen);
+    result.value =
+      weights.raw * result.rawShare +
+      weights.time * result.seconds +
+      (weights.step ?? 0) * result.stages.length;
+    result.flow = flow;
+    result.prices = Object.fromEntries(
+      gases.map((gas, i) => [gas, answer.prices[i] * top]),
+    );
+    const same =
+      runsBefore.size === chosen.size &&
+      [...chosen].every(
+        ([column, runs]) =>
+          Math.abs((runsBefore.get(column) ?? 0) - runs) < 0.01 * runs,
+      );
+    if (result.short < 1e-3 && (!best || result.value < best.value - 1e-12))
+      best = result;
+    runsBefore = chosen;
+    const settled = same && result.short < 1e-3;
+    if (columns === everything) {
+      if (settled) break;
+      if (rough) columns = shortlist(columns, chosen, answer.reduced);
+    } else if (settled) columns = everything;
+    // More stays behind than it looked like, so make more.
+    for (const gas in result.lacking)
+      extra[gas] = (extra[gas] ?? 0) + result.lacking[gas] * 1.02;
+  }
+  return best ?? { impossible: null };
+}
+
+/** What a choice of runs really takes and lasts. */
+function assess({ demand, stock, env, limit = stock }, chosen) {
+  const balance = {};
+  const add = (gas, moles) => {
+    balance[gas] = (balance[gas] ?? 0) + moles;
+  };
+  let seconds = 0;
+  const stages = [];
+  for (const [column, runs] of chosen) {
+    const all = totals(column, runs, env);
+    for (const gas in column.net) add(gas, column.net[gas] * all.runs);
+    for (const gas in all.left) add(gas, -all.left[gas]);
+    seconds += all.seconds;
+    stages.push({ column, asked: runs, ...all });
+  }
+  for (const gas in demand) add(gas, -demand[gas]);
+  const raw = {};
+  let short = 0;
+  let rawShare = 0;
+  const surplus = {};
+  const lacking = {};
+  for (const gas in balance) {
+    if (balance[gas] < -1e-6) {
+      if (stock[gas] > 0) {
+        raw[gas] = -balance[gas];
+        rawShare += raw[gas] / stock[gas];
+        short = Math.max(short, raw[gas] / limit[gas] - 1);
+      } else {
+        lacking[gas] = -balance[gas];
+        short = Math.max(short, -balance[gas] / Math.max(sum(demand), 1));
+      }
+    } else if (balance[gas] > 1e-3) surplus[gas] = balance[gas];
+  }
+  return { chosen, stages, raw, rawShare, seconds, surplus, lacking, short };
+}
+
+/** Methods that are the same thing to a player: one title, or one reactor setup. */
+const family = (id) =>
+  METHODS[id]?.title ?? id.split(':').slice(0, 3).join(':');
+const families = (result) =>
+  new Set(result.stages.map(({ column }) => family(column.id)));
+
+/** Solves, then looks around the chosen conditions for better ones. */
+function refine(problem, columns, weights) {
+  let best = optimise(problem, columns, weights);
+  // Where it ends depends on where it starts, because one-time costs are only guessed at first.
+  for (const start of problem.starts ?? []) {
+    if (!start.stages?.every(({ column }) => columns.includes(column)))
+      continue;
+    const next = optimise(problem, columns, weights, start);
+    if (next.stages && (!best.stages || next.value < best.value)) best = next;
+  }
+  if (!best.stages) return best;
+  let all = columns;
+  for (const step of REFINEMENTS) {
+    const extra = best.stages.flatMap(({ column }) => {
+      const near = neighbours(column, problem.env, step);
+      const { tiles, id } = column;
+      const kept = tiles ? near.map((c) => ({ ...c, tiles })) : near;
+      if (column.slots === 'one' || !METHODS[id]) return kept;
+      const sizes = [1, 2, Math.ceil(problem.env.tiles / 3), problem.env.tiles];
+      return [
+        ...kept,
+        ...sizes
+          .filter((size) => size !== tiles && size <= problem.env.tiles)
+          .map((size) => ({ ...column, tiles: size })),
+      ];
+    });
+    all = [...all, ...extra];
+    const next = optimise(problem, all, weights, best);
+    if (next.stages && next.value < best.value) best = next;
+  }
+  return best;
+}
+
+/** What a batch of a stage takes at first, and changes. */
+function batchOf({ column, tiles, batches, scale, runs }) {
+  // Flowing stages are looked at in parts, to see what has to run side by side.
+  const parts = column.flow ? 10 : batches;
+  const first = {};
+  const net = {};
+  for (const gas in column.start)
+    first[gas] = column.start[gas] * (column.flow ? tiles : tiles * scale);
+  for (const gas in column.net) net[gas] = (column.net[gas] * runs) / parts;
+  if (column.flow)
+    for (const gas in net)
+      if (net[gas] < 0) first[gas] = (first[gas] ?? 0) - net[gas];
+  return { parts, first, net };
+}
+
+const starterCache = new WeakMap();
+/** The least work to have some of a gas without having any before. A bit more of it, to ask less. */
+function starter(problem, columns, gas, wanted) {
+  const moles = 1.2 ** Math.ceil(Math.log(wanted) / Math.log(1.2));
+  if (!starterCache.has(columns)) starterCache.set(columns, new Map());
+  const known = starterCache.get(columns);
+  const key = `${gas} ${moles}`;
+  if (!known.has(key))
+    known.set(key, findStarter(problem, columns, gas, moles));
+  return { ...known.get(key), moles };
+}
+
+function findStarter(problem, columns, gas, moles) {
+  const without = columns.filter(
+    (column) => !(gas in column.start) && !column.whole,
+  );
+  const { stock, env } = problem;
+  const small = { stock, env, demand: { [gas]: moles }, rough: true };
+  // Nobody starts a reactor for a handful of gas if there is another way.
+  for (const allowed of [without.filter((c) => METHODS[c.id]), without]) {
+    const made = optimise(small, allowed, { raw: 1, time: 1e-6, step: 1e-4 });
+    if (made.stages) return { ...made, problem: small, columns: allowed };
+  }
+  return { rawShare: Infinity };
+}
+
+/**
+ * Puts the stages in an order in which each has its gas when it starts. When everything waits for
+ * something else, a loop needs a starter: from the stock, or made in another way first.
+ */
+function schedule(problem, columns, result, depth = 0) {
+  const have = { ...result.raw };
+  const waiting = result.stages.map((stage) => ({
+    stage,
+    ...batchOf(stage),
+    done: 0,
+  }));
+  const steps = [];
+  const starters = [];
+  const borrowed = {};
+  const enough = (gas, moles) => (have[gas] ?? 0) >= moles * 0.99 - 1e-2;
+  const needs = (item) => {
+    if (!item.done) return item.first;
+    const more = {};
+    for (const gas in item.net)
+      if (item.net[gas] < 0) more[gas] = -item.net[gas];
+    return more;
+  };
+  for (;;) {
+    let moved = false;
+    for (const item of waiting) {
+      while (item.done < item.parts) {
+        const wanted = needs(item);
+        if (!Object.keys(wanted).every((gas) => enough(gas, wanted[gas])))
+          break;
+        if (!item.done) {
+          item.held = {};
+          for (const gas in item.first) {
+            // What the batch does not use stays in the chamber for the next one.
+            const kept = item.first[gas] + Math.min(item.net[gas] ?? 0, 0);
+            item.held[gas] = Math.max(kept, 0);
+            have[gas] = (have[gas] ?? 0) - item.held[gas];
+          }
+          steps.push(item);
+        } else if (steps.at(-1) !== item && item.last !== steps.length)
+          item.interleaved = true;
+        for (const gas in item.net)
+          have[gas] = (have[gas] ?? 0) + item.net[gas];
+        item.done++;
+        item.last = steps.length;
+        moved = true;
+      }
+    }
+    const stuck = waiting.filter((item) => item.done < item.parts);
+    if (!stuck.length) break;
+    if (moved) continue;
+    // The cheapest thing that gets something going again.
+    const { stock } = problem;
+    let choice = null;
+    for (const item of stuck) {
+      const wanted = needs(item);
+      const lack = [];
+      let price = 0;
+      for (const gas in wanted) {
+        if (enough(gas, wanted[gas])) continue;
+        const times = starters.filter((starter) => starter.gas === gas).length;
+        // Asking for the same again and again is a sign to take more at once.
+        let moles =
+          (wanted[gas] - Math.max(have[gas] ?? 0, 0)) * (times * 4 + 1.001) +
+          1e-3;
+        const start =
+          stock[gas] > 0 ? null : starter(problem, columns, gas, moles);
+        if (start) moles = start.moles;
+        lack.push({ gas, moles, start });
+        price += start ? start.rawShare : moles / stock[gas];
+      }
+      if (!choice || price < choice.price) choice = { lack, price };
+    }
+    if (!(choice.price < Infinity) || depth > 3) return null;
+    for (const { gas, moles, start } of choice.lack) {
+      if (start) {
+        const order = schedule(start.problem, start.columns, start, depth + 1);
+        if (!order) return null;
+        starters.push({ gas, moles, result: start, order });
+      } else borrowed[gas] = (borrowed[gas] ?? 0) + moles;
+      have[gas] = (have[gas] ?? 0) + moles;
+    }
+  }
+  return {
+    steps: steps.map(({ stage, interleaved }) => ({
+      ...stage,
+      interleaved: Boolean(interleaved),
+    })),
+    starters,
+    borrowed,
+  };
+}
+
+/** Plays a stage in the simulator. Returns what one batch, or the whole flow, changed. */
+function replay(stage, env, watch = () => {}) {
+  const { column, runs, tiles, scale } = stage;
+  const net = {};
+  if (column.id === 'tritium' || !METHODS[column.id]) {
+    if (column.id === 'tritium') playTritium(column.params, env, watch);
+    for (const gas in column.net) net[gas] = column.net[gas] * runs;
+    return { net, batches: 1 };
+  }
+  const mix = playBatch(
+    column.id,
+    column.params,
+    env,
+    scale,
+    column.ticks,
+    (tick, now, heat) => {
+      watch(tick, now, heat);
+      return tick >= column.ticks;
+    },
+  );
+  for (const gas of new Set([
+    ...Object.keys(mix.moles),
+    ...Object.keys(column.start),
+  ]))
+    net[gas] =
+      ((mix.moles[gas] ?? 0) - (column.start[gas] ?? 0) * scale) * tiles;
+  return { net, batches: stage.batches };
+}
+
+/** How far each gas ends from what was planned, when every stage is played. */
+function replayAll(result, env) {
+  const off = {};
+  for (const stage of result.stages) {
+    const { net, batches } = replay(stage, env);
+    for (const gas of new Set([
+      ...Object.keys(net),
+      ...Object.keys(stage.column.net),
+    ]))
+      off[gas] =
+        (off[gas] ?? 0) +
+        (net[gas] ?? 0) * batches -
+        (stage.column.net[gas] ?? 0) * stage.runs;
+  }
+  return off;
+}
+
+const WEIGHTS = { raw: [1, 0.05], time: [0.05, 1], balanced: [1, 1] };
+
+/** A batch that is not quite full can end a bit differently, this makes up for that. */
+function correct(problem, result, weights) {
+  const demand = { ...problem.demand };
+  for (let i = 0; i < 6; i++) {
+    const off = replayAll(result, problem.env);
+    let missing = false;
+    for (const gas in off) {
+      if (problem.stock[gas] > 0) continue;
+      const spare = result.surplus[gas] ?? 0;
+      const allowed = Math.max(
+        2e-3 * (problem.demand[gas] ?? 0),
+        5e-3 * (result.flow[gas] ?? 0),
+        0.05,
+      );
+      // The surplus also has what was added here before.
+      const extra = (demand[gas] ?? 0) - (problem.demand[gas] ?? 0);
+      if (off[gas] + spare + extra > -allowed) continue;
+      demand[gas] =
+        (problem.demand[gas] ?? 0) + Math.max(extra * 1.1, -off[gas] * 1.1);
+      missing = true;
+    }
+    if (!missing) {
+      // Raw gas has no such problem, there just goes a bit more or less of it in.
+      const raw = { ...result.raw };
+      const surplus = { ...result.surplus };
+      for (const gas in off) {
+        if (!(problem.stock[gas] > 0)) continue;
+        const spare = (surplus[gas] ?? 0) - (raw[gas] ?? 0) + off[gas];
+        delete surplus[gas];
+        delete raw[gas];
+        if (spare < 0) raw[gas] = -spare;
+        else surplus[gas] = spare;
+      }
+      return { ...result, raw, surplus };
+    }
+    const chosen = [...result.chosen.keys()];
+    const next = optimise({ ...problem, demand }, chosen, weights, result);
+    if (!next.stages) return null;
+    result = next;
+  }
+  return null;
+}
+
+/** A whole plan. Starters are not in the program, so it may need another try with less stock. */
+function answer(problem, columns, weights) {
+  const limit = { ...problem.stock };
+  for (let i = 0; i < 4; i++) {
+    const made = attempt({ ...problem, limit }, columns, weights);
+    if (!made.steps) return made;
+    const over = Object.keys(made.raw).filter(
+      (gas) => made.raw[gas] > problem.stock[gas],
+    );
+    if (!over.length) return made;
+    for (const gas of over)
+      limit[gas] -= (made.raw[gas] - problem.stock[gas]) * 1.05;
+    if (over.some((gas) => limit[gas] <= 0)) break;
+  }
+  return { impossible: null };
+}
+
+function attempt(problem, columns, weights) {
+  let result = refine(problem, columns, weights);
+  if (!result.stages) return result;
+  const finished = (from) => {
+    const exact = correct(problem, from, weights);
+    const order = exact && schedule(problem, columns, exact);
+    return order && present(problem, exact, order, weights);
+  };
+  let plan = finished(result);
+  // What had to be borrowed can make a stage pointless that would have made it.
+  for (const { column } of result.stages) {
+    if (!result.chosen.has(column) || result.chosen.size < 2) continue;
+    const others = [...result.chosen.keys()].filter((c) => c !== column);
+    const next = optimise(problem, others, weights, result);
+    const shorter = next.stages && finished(next);
+    if (!shorter || (plan && shorter.value > plan.value)) continue;
+    plan = shorter;
+    result = next;
+  }
+  return plan ?? { impossible: null };
+}
+
+function present({ demand, stock }, result, order, weights) {
+  const raw = { ...result.raw };
+  let { seconds } = result;
+  const add = (from) => {
+    for (const gas in from) raw[gas] = (raw[gas] ?? 0) + from[gas];
+  };
+  add(order.borrowed);
+  const starters = [];
+  const collect = ({ gas, moles, result: made, order: inner }) => {
+    for (const deeper of inner.starters) collect(deeper);
+    add(made.raw);
+    add(inner.borrowed);
+    seconds += made.seconds;
+    starters.push({ gas, moles, steps: inner.steps });
+  };
+  for (const starter of order.starters) collect(starter);
+  // What is still there at the end and can be filtered out.
+  const left = { ...result.surplus };
+  for (const stage of result.stages)
+    for (const gas in stage.left)
+      left[gas] = (left[gas] ?? 0) + stage.left[gas];
+  for (const gas in order.borrowed)
+    left[gas] = (left[gas] ?? 0) + order.borrowed[gas];
+  for (const { gas, moles } of starters) left[gas] = (left[gas] ?? 0) + moles;
+  const rawShare = Object.keys(raw).reduce(
+    (total, gas) => total + raw[gas] / stock[gas],
+    0,
+  );
+  const count = starters.reduce(
+    (n, s) => n + s.steps.length,
+    order.steps.length,
+  );
+  return {
+    demand,
+    raw,
+    rawShare,
+    seconds,
+    value:
+      weights.raw * rawShare + weights.time * seconds + weights.step * count,
+    left,
+    starters,
+    borrowed: order.borrowed,
+    steps: order.steps,
+    families: families(result),
+  };
+}
+
+// --- Targets --------------------------------------------------------------------------------------
+
+/** Whether a mix stays as it is. Returns the reactions and how much of it changes. */
+function checkMix(parts, temperature, kpa) {
+  const total = sum(parts);
+  const moles = {};
+  const all = (kpa * D.CELL_VOLUME) / (D.R_IDEAL_GAS_EQUATION * temperature);
+  for (const gas in parts)
+    if (parts[gas] > 0) moles[gas] = (all * parts[gas]) / total;
+  const mix = createMix(moles, temperature);
+  const reactions = new Set();
+  for (let tick = 0; tick < 600; tick++) {
+    const happened = react(mix);
+    if (!happened.length) break;
+    for (const id of happened) reactions.add(id);
+  }
+  let changed = 0;
+  for (const gas of new Set([...Object.keys(moles), ...Object.keys(mix.moles)]))
+    changed += Math.abs((mix.moles[gas] ?? 0) - (moles[gas] ?? 0)) / 2 / all;
+  return {
+    reactions: [...reactions],
+    changed,
+    stable: changed < 0.001,
+    temperature: mix.temperature,
+    pressure: pressure(mix),
+    capacity: heatCapacity(mix),
+  };
+}
+
+const SAFE_TEMPERATURES = [
+  293.15, 280, 260, 240, 220, 200, 180, 150, 120, 100, 75, 50, 30, 19, 12, 5,
+  310, 325, 345, 370, 400, 450, 500, 600, 800, 1000,
+];
+
+/** The temperature closest to the wanted one at which the mix stays as it is. */
+function safeTemperature(parts, temperature, kpa) {
+  const safe = SAFE_TEMPERATURES.filter((t) => checkMix(parts, t, kpa).stable);
+  safe.sort(
+    (a, b) =>
+      Math.abs(Math.log(a / temperature)) - Math.abs(Math.log(b / temperature)),
+  );
+  return safe[0] ?? null;
+}
+
+function demandOf(target) {
+  if (target.type === 'crystal')
+    return { [`item:${target.recipe}`]: target.count };
+  if (target.type === 'gas') return { [target.gas]: target.moles };
+  const total = sum(target.parts);
+  return Object.fromEntries(
+    Object.entries(target.parts)
+      .filter(([, part]) => part > 0)
+      .map(([gas, part]) => [gas, (part / total) * target.moles]),
+  );
+}
+
+const cache = new Map();
+function columnsFor(env) {
+  const key = [env.tier, env.scrubbers, env.supermatter].join();
+  if (!cache.has(key)) cache.set(key, allColumns(env));
+  return cache.get(key);
+}
+
+/** What can be made. A plan has one HFR setup at most, so its fuel has to come from elsewhere. */
+function survey(columns, stock, env) {
+  const plain = reachable(columns, stock);
+  const setups = env.hfr
+    ? hfrColumns().filter((setup) =>
+        Object.keys(setup.start).every((gas) => plain.known.has(gas)),
+      )
+    : [];
+  const { known } = reachable([...columns, ...setups], stock);
+  return { plain, setups, known };
+}
+
+/** Which equipment would make it possible. */
+function unlocks(gases, stock, env) {
+  const options = [
+    { hfr: true },
+    { supermatter: true },
+    { hfr: true, supermatter: true },
+  ].filter((extra) => {
+    const changed = { ...env, ...extra };
+    const { known } = survey(columnsFor(changed), stock, changed);
+    return gases.every((gas) => known.has(gas));
+  });
+  // Both together only count if one of them is not enough.
+  const single = options.filter((option) => Object.keys(option).length === 1);
+  return single.length ? single : options;
+}
+
+/**
+ * The sets of columns to choose from: without the HFR, and with each of the reactor setups that
+ * look most useful at the prices the gases have without it.
+ */
+function choices(problem, columns, { plain, setups }, gases, weights) {
+  const { demand, stock, env } = problem;
+  const sets = gases.every((gas) => plain.known.has(gas)) ? [plain.usable] : [];
+  if (!setups.length) return sets;
+  const everything = {
+    demand: Object.fromEntries([...plain.known].map((gas) => [gas, 1000])),
+    stock: Object.fromEntries(
+      Object.entries(stock).map(([gas, n]) => [gas, n * 1e4]),
+    ),
+    env,
+    rough: true,
+  };
+  const market = optimise(everything, plain.usable, {
+    raw: weights.raw * 1e4,
+    time: weights.time,
+  });
+  const price = market.prices ?? {};
+  const needs = { ...demand };
+  const base = sets.length ? optimise(problem, plain.usable, weights) : market;
+  for (const gas of gases) needs[gas] ??= 100;
+  if (sets.length)
+    for (const gas in base.flow)
+      needs[gas] = Math.max(needs[gas] ?? 0, base.flow[gas]);
+  const rated = setups.map((setup) => {
+    let running = weights.time * FLOW_SECONDS;
+    for (const gas in setup.net)
+      if (setup.net[gas] < 0) running -= setup.net[gas] * (price[gas] ?? 0);
+    let once = weights.time * setup.startup;
+    for (const gas in setup.start) once += setup.start[gas] * (price[gas] ?? 0);
+    let benefit = -Infinity;
+    for (const gas in needs) {
+      if (!(setup.net[gas] > 0)) continue;
+      // Without the HFR there may be no way at all.
+      const worth = plain.known.has(gas) ? needs[gas] * (price[gas] ?? 0) : 1e6;
+      const cost = once + (running * needs[gas]) / setup.net[gas];
+      benefit = Math.max(benefit, worth - cost);
+    }
+    return { setup, benefit };
+  });
+  rated.sort((a, b) => b.benefit - a.benefit);
+  for (const { setup, benefit } of rated.slice(0, SETUPS)) {
+    if (benefit === -Infinity) break;
+    const { known, usable } = reachable([...columns, setup], stock);
+    if (gases.every((gas) => known.has(gas))) sets.push(usable);
+  }
+  return sets;
+}
+
+/** The share of the target that the stock is enough for. */
+function largest(problem, columns) {
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 9; i++) {
+    const middle = (low + high) / 2;
+    const demand = {};
+    for (const gas in problem.demand)
+      demand[gas] = problem.demand[gas] * middle;
+    const result = optimise({ ...problem, demand }, columns, {
+      raw: 1,
+      time: 0,
+    });
+    if (result.stages) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * target: { type: 'gas', gas, moles } | { type: 'mix', parts, moles, temperature, kpa }
+ *   | { type: 'crystal', recipe, count }
+ * objective: 'raw' | 'time' | 'balanced', stock: moles of every gas there is,
+ * env: { tier, machines, tiles, scrubbers, hfr, supermatter }
+ */
+function plan({ target, objective, stock, env }) {
+  const demand = demandOf(target);
+  const columns = [...columnsFor(env)];
+  if (target.type === 'crystal')
+    columns.push(crystallizerColumn(target.recipe));
+  const gases =
+    target.type === 'crystal'
+      ? Object.keys(DATA.recipes[target.recipe].needs)
+      : Object.keys(demand);
+  const found = survey(columns, stock, env);
+  const missing = gases.filter((gas) => !found.known.has(gas));
+  if (missing.length)
+    return {
+      failed: 'unreachable',
+      missing,
+      unlocks: unlocks(missing, stock, env),
+    };
+  const problem = { demand, stock, env };
+  // To compare sets of columns it does not have to be exact.
+  const draft = { ...problem, rough: true };
+  const best = (weights) => {
+    const sets = choices(draft, columns, found, gases, weights);
+    const results = sets.map((set) => ({
+      ...optimise(draft, set, weights),
+      set,
+    }));
+    const possible = results.filter((result) => result.stages);
+    possible.sort((a, b) => a.value - b.value);
+    return possible[0] ?? { impossible: results[0]?.impossible, sets };
+  };
+  const cheapest = best({ raw: 1, time: 1e-6 });
+  if (!cheapest.stages)
+    return {
+      failed: 'stock',
+      gas: cheapest.impossible,
+      share: largest(problem, cheapest.sets[0]),
+    };
+  const fastest = best({ raw: 1e-7, time: 1 });
+  const [raw, time] = WEIGHTS[objective];
+  const quickest = fastest.stages ? fastest : cheapest;
+  // The lesser goal is measured against what the main one takes anyway, so it only settles ties.
+  const weights = {
+    raw:
+      raw /
+      Math.max((objective === 'time' ? quickest : cheapest).rawShare, 1e-9),
+    time:
+      time / Math.max((objective === 'raw' ? cheapest : quickest).seconds, 1),
+    // A stage has to be worth building.
+    step: 0.02,
+  };
+  const plans = [];
+  const seen = new Set();
+  const consider = ({ set, avoided = null, ...start }, worth = weights) => {
+    const starts = [start, cheapest, fastest];
+    const made = answer({ ...problem, starts }, set, worth);
+    if (!made.steps) return;
+    const key = [...made.families].sort().join();
+    if (seen.has(key)) return;
+    seen.add(key);
+    plans.push({ ...made, avoided, set });
+  };
+  const compare = (sets) =>
+    sets
+      .map((item) => ({ ...item, ...optimise(draft, item.set, weights) }))
+      .filter((result) => result.stages)
+      .sort((a, b) => a.value - b.value);
+  const sets = compare(
+    choices(draft, columns, found, gases, weights).map((set) => ({ set })),
+  );
+  // The way without an HFR is always worth a closer look.
+  sets.forEach((item, i) => {
+    if (i < 2 || item.set === found.plain.usable) consider(item);
+  });
+  // Close to the end of the stock only the plan that needs the least may work.
+  const frugal = { ...weights, time: weights.time * 1e-3 };
+  if (!plans.length) consider(cheapest, frugal);
+  if (!plans.length) {
+    // The first gas of a loop is not in the program, so less than it says may be possible.
+    for (const share of [0.9, 0.75, 0.6, 0.45, 0.3, 0.15, 0.05]) {
+      const less = {};
+      for (const gas in demand) less[gas] = demand[gas] * share;
+      if (answer({ ...draft, demand: less }, cheapest.set, frugal).steps)
+        return { failed: 'stock', gas: null, share };
+    }
+    return { failed: 'order' };
+  }
+  plans.sort((a, b) => a.value - b.value);
+  const others = [];
+  for (const avoided of plans[0].families) {
+    if (avoided.startsWith('item:')) continue;
+    const { known, usable } = reachable(
+      plans[0].set.filter((column) => family(column.id) !== avoided),
+      stock,
+    );
+    if (gases.every((gas) => known.has(gas)))
+      others.push({ set: usable, avoided });
+  }
+  // With starters and corrections one of these can turn out better than the draft of it.
+  for (const item of compare(others).slice(0, ALTERNATIVES)) consider(item);
+  const [main, ...alternatives] = plans.sort((a, b) => a.value - b.value);
+  // The columns are only for the search, they are too much to send around.
+  for (const made of plans) delete made.set;
+  return { main, alternatives: alternatives.slice(0, 2) };
+}
+</script>
+<script type="module">
+const $ = (selector, root = document) => root.querySelector(selector);
+const form = $('#form');
+const TANKS = 7;
+const tankStock = () =>
+  Object.fromEntries(
+    Object.entries(DATA.tankMoles).map(([gas, moles]) => [gas, moles * TANKS]),
+  );
+
+// --- Text -----------------------------------------------------------------------------------------
+
+const html = (text) =>
+  String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const format = (value, digits) =>
+  value.toLocaleString('tr-TR', { maximumFractionDigits: digits });
+const number = (value) => {
+  const size = Math.abs(value);
+  if (size > 0 && size < 0.005) return '<0,01';
+  return format(value, size >= 100 ? 0 : size >= 10 ? 1 : 2);
+};
+const kelvin = (value) =>
+  value >= 1000 ? `${format(value, 0)} K` : `${format(value, 1)} K`;
+function duration(seconds) {
+  const s = Math.max(1, Math.round(seconds));
+  if (s < 60) return `${s} sn`;
+  if (s < 3600)
+    return `${Math.floor(s / 60)} dk${s % 60 && s < 1200 ? ` ${s % 60} sn` : ''}`;
+  const minutes = Math.round(s / 60);
+  return `${Math.floor(minutes / 60)} sa ${minutes % 60} dk`;
+}
+function percent(share) {
+  const value = share * 100;
+  return value > 0 && value < 0.01 ? '<%0,01' : `%${format(value, 2)}`;
+}
+const gasName = (gas) => DATA.gases[gas].name;
+const recipeOf = (id) => DATA.recipes[id.slice('item:'.length)];
+const nameOf = (gas) =>
+  gas.startsWith('item:') ? recipeOf(gas).name : gasName(gas);
+const colour = (gas) => `--gas:${DATA.gases[gas]?.color ?? 'var(--yellow)'}`;
+const dot = (gas) => `<span class="dot" style="${colour(gas)}"></span>`;
+const list = (items) =>
+  items.length < 2
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} ve ${items.at(-1)}`;
+
+function titleOf(column) {
+  if (METHODS[column.id]) return METHODS[column.id].title;
+  if (column.id.startsWith('item:')) return `Kristalizör: ${nameOf(column.id)}`;
+  return `HFR, güç seviyesi ${column.params.level}`;
+}
+
+// --- State ----------------------------------------------------------------------------------------
+
+const DEFAULTS = {
+  type: 'gas',
+  gas: 'healium',
+  recipe: 'metal_h',
+  moles: 1000,
+  count: 1,
+  temperature: 293.15,
+  kpa: 1000,
+  objective: 'raw',
+  tier: 1,
+  machines: 2,
+  tiles: 9,
+  scrubbers: 1,
+  hfr: false,
+  supermatter: false,
+};
+const NUMBERS = [
+  'moles',
+  'count',
+  'temperature',
+  'kpa',
+  'tier',
+  'machines',
+  'tiles',
+  'scrubbers',
+];
+const WHOLE = ['count', 'tier', 'machines', 'tiles'];
+let state = {};
+let shown = null;
+
+const pack = (amounts) =>
+  Object.entries(amounts)
+    .map(([gas, n]) => `${gas}:${n}`)
+    .join(',');
+const unpack = (text) =>
+  Object.fromEntries(
+    text
+      .split(',')
+      .map((part) => part.split(':'))
+      .filter(([gas, n]) => Object.hasOwn(DATA.gases, gas) && Number(n) >= 0)
+      .map(([gas, n]) => [gas, Number(n)]),
+  );
+
+/** A number the form allows, or the one it starts with. */
+function sane(name, value) {
+  const field = form.elements[name];
+  let n = Number(value);
+  if (!Number.isFinite(n) || value === '') return DEFAULTS[name];
+  if (WHOLE.includes(name)) n = Math.round(n);
+  if (field.min) n = Math.max(n, Number(field.min));
+  if (field.max) n = Math.min(n, Number(field.max));
+  return n;
+}
+
+function readHash() {
+  const query = new URLSearchParams(location.hash.slice(1));
+  state = { ...DEFAULTS };
+  for (const name in DEFAULTS) {
+    const value = query.get(name);
+    if (value === null) continue;
+    if (NUMBERS.includes(name)) state[name] = sane(name, value);
+    else if (typeof DEFAULTS[name] === 'boolean')
+      state[name] = value === 'true';
+    else state[name] = value;
+  }
+  if (!['gas', 'mix', 'crystal'].includes(state.type))
+    state.type = DEFAULTS.type;
+  if (!['raw', 'time', 'balanced'].includes(state.objective))
+    state.objective = 'raw';
+  if (!Object.hasOwn(DATA.gases, state.gas)) state.gas = DEFAULTS.gas;
+  if (!Object.hasOwn(DATA.recipes, state.recipe))
+    state.recipe = DEFAULTS.recipe;
+  state.parts = unpack(query.get('parts') ?? '');
+  if (!Object.keys(state.parts).length) state.parts = { healium: 20, o2: 80 };
+  state.stock = query.has('stock') ? unpack(query.get('stock')) : tankStock();
+}
+
+function writeHash() {
+  const query = new URLSearchParams();
+  for (const name in DEFAULTS)
+    if (String(state[name]) !== String(DEFAULTS[name]))
+      query.set(name, state[name]);
+  if (state.type === 'mix') query.set('parts', pack(state.parts));
+  if (pack(state.stock) !== pack(tankStock()))
+    query.set('stock', pack(state.stock));
+  history.replaceState(null, '', `#${query}`);
+}
+
+// --- Form -----------------------------------------------------------------------------------------
+
+const gasOptions = (selected) =>
+  Object.keys(DATA.gases)
+    .map(
+      (gas) =>
+        `<option value="${gas}"${gas === selected ? ' selected' : ''}>${html(gasName(gas))}</option>`,
+    )
+    .join('');
+
+const amountRows = (amounts, unit) =>
+  Object.entries(amounts)
+    .map(
+      ([gas, n]) => `<div class="row">
+        <select aria-label="Gaz">${gasOptions(gas)}</select>
+        <input type="number" min="0" step="any" value="${n}" aria-label="${html(gasName(gas))} ${unit}">
+        <button type="button" data-remove aria-label="${html(gasName(gas))} satırını sil">Sil</button>
+      </div>`,
+    )
+    .join('');
+
+const readRows = (box) =>
+  Object.fromEntries(
+    [...box.querySelectorAll('.row')].map((row) => [
+      $('select', row).value,
+      Math.max(0, Number($('input', row).value) || 0),
+    ]),
+  );
+
+function fillForm() {
+  for (const name in DEFAULTS) {
+    const field = form.elements[name];
+    if (field.type === 'checkbox') field.checked = state[name];
+    else if (name === 'scrubbers')
+      field.value =
+        [...field.options].find((o) => Number(o.value) === state.scrubbers)
+          ?.value ?? '1';
+    else field.value = state[name];
+  }
+  fillRows();
+  showFields();
+}
+
+function fillRows() {
+  $('#parts').innerHTML = amountRows(state.parts, 'yüzdesi');
+  $('#stock').innerHTML = amountRows(state.stock, 'mol');
+}
+
+function showFields() {
+  for (const part of form.querySelectorAll('[data-for]'))
+    part.hidden = !part.dataset.for.split(' ').includes(state.type);
+}
+
+function readForm() {
+  for (const name in DEFAULTS) {
+    const field = form.elements[name];
+    if (field.type === 'checkbox') state[name] = field.checked;
+    else if (NUMBERS.includes(name)) state[name] = sane(name, field.value);
+    else state[name] = field.value;
+  }
+  state.parts = readRows($('#parts'));
+  state.stock = readRows($('#stock'));
+}
+
+function addRow(amounts, value) {
+  const free = Object.keys(DATA.gases).find((gas) => !(gas in amounts));
+  if (free) amounts[free] = value;
+  fillRows();
+  changed();
+}
+
+// --- Calculation ----------------------------------------------------------------------------------
+
+const environment = () => ({
+  tier: state.tier,
+  machines: state.machines,
+  tiles: state.tiles,
+  scrubbers: state.scrubbers,
+  hfr: state.hfr,
+  supermatter: state.supermatter,
+});
+
+function targetOf() {
+  if (state.type === 'crystal')
+    return { type: 'crystal', recipe: state.recipe, count: state.count };
+  if (state.type === 'gas')
+    return { type: 'gas', gas: state.gas, moles: state.moles };
+  const { parts, moles, temperature, kpa } = state;
+  return { type: 'mix', parts, moles, temperature, kpa };
+}
+
+let worker = null;
+let busy = false;
+let timer = 0;
+
+function startWorker() {
+  const source = `${$('#engine').textContent}
+    onmessage = ({ data }) => {
+      try { postMessage({ result: plan(data) }); }
+      catch (error) { postMessage({ error: String(error) }); }
+    };`;
+  const url = URL.createObjectURL(
+    new Blob([source], { type: 'text/javascript' }),
+  );
+  worker = new Worker(url);
+}
+
+function receive(request, { result, error }) {
+  busy = false;
+  $('#result').classList.remove('stale');
+  if (error) {
+    $('#status').textContent = `Hesap yarıda kaldı: ${error}`;
+    return;
+  }
+  $('#status').textContent = '';
+  shown = { request, result, choice: 0 };
+  render();
+}
+
+function calculate() {
+  const request = {
+    target: targetOf(),
+    objective: state.objective,
+    stock: state.stock,
+    env: environment(),
+  };
+  if (state.type === 'mix' && !Object.values(state.parts).some((n) => n > 0)) {
+    $('#status').textContent = 'Karışıma en az bir gaz ekle.';
+    return;
+  }
+  $('#status').textContent = 'Hesaplanıyor…';
+  $('#result').classList.add('stale');
+  // An answer to an old question is not needed anymore.
+  if (busy) {
+    worker?.terminate();
+    worker = null;
+  }
+  busy = true;
+  try {
+    if (!worker) startWorker();
+    worker.onmessage = ({ data }) => receive(request, data);
+  } catch {
+    // No workers for pages from the disk in this browser: it blocks the page for a moment then.
+    setTimeout(() => receive(request, { result: plan(request) }), 20);
+    return;
+  }
+  worker.postMessage(request);
+}
+
+function changed() {
+  readForm();
+  showFields();
+  writeHash();
+  clearTimeout(timer);
+  timer = setTimeout(calculate, 250);
+}
+
+// --- Pipes ----------------------------------------------------------------------------------------
+
+const VESSEL = 176;
+const PORT = 34;
+const LABEL = 122;
+const STORE = 132;
+const pipeWidth = (moles, most) => 4 + 11 * Math.sqrt(moles / most);
+
+/** What a stage takes and gives in all, and what it only borrows. */
+function flowsOf(step) {
+  const takes = {};
+  const gives = {};
+  const borrows = {};
+  for (const gas in step.column.net) {
+    const moles = step.column.net[gas] * step.runs;
+    if (moles < 0) takes[gas] = -moles;
+    else gives[gas] = moles;
+  }
+  for (const gas in step.left) {
+    if (takes[gas]) takes[gas] += step.left[gas];
+    else borrows[gas] = step.left[gas];
+  }
+  return { takes, gives, borrows };
+}
+
+/** Vessels and the pipes between them. Gas comes from the stage that gives most of it first. */
+function graphOf(made) {
+  const nodes = made.steps.map((step, i) => ({
+    kind: 'stage',
+    step,
+    index: i,
+    ...flowsOf(step),
+  }));
+  const links = [];
+  const goal = { kind: 'goal', takes: made.demand, gives: {}, borrows: {} };
+  const supply = {};
+  const stores = {};
+  for (const node of nodes)
+    for (const gas in node.gives)
+      supply[gas] = [...(supply[gas] ?? []), { node, moles: node.gives[gas] }];
+  for (const node of [...nodes, goal])
+    for (const [amounts, catalyst] of [
+      [node.takes, false],
+      [node.borrows, true],
+    ])
+      for (const gas in amounts) {
+        let rest = amounts[gas];
+        const sources = (supply[gas] ?? [])
+          .filter((s) => s.node !== node && s.moles > 1e-3)
+          // A pipe that goes back is only for when there is nothing earlier.
+          .sort(
+            (a, b) => (a.node.index > node.index) - (b.node.index > node.index),
+          );
+        for (const source of sources) {
+          const moles = Math.min(source.moles, rest);
+          if (moles < Math.max(amounts[gas] * 0.02, 1e-3)) continue;
+          links.push({ from: source.node, to: node, gas, moles, catalyst });
+          source.moles -= moles;
+          rest -= moles;
+        }
+        if (rest <= Math.max(amounts[gas] * 0.02, 1e-3)) continue;
+        stores[gas] ??= {
+          kind: 'store',
+          gas,
+          raw: made.raw[gas] > 0,
+          moles: 0,
+        };
+        stores[gas].moles += rest;
+        links.push({ from: stores[gas], to: node, gas, moles: rest, catalyst });
+      }
+  return { nodes: [...Object.values(stores), ...nodes, goal], links };
+}
+
+/** Puts vessels in columns. Pipes that pass a column get a place in it as well. */
+function arrangeGraph({ nodes, links }) {
+  for (const node of nodes) node.layer = 0;
+  const stages = nodes.filter((node) => node.kind !== 'store');
+  const back = (link) =>
+    link.from.kind === 'stage' &&
+    link.to.kind === 'stage' &&
+    link.from.index > link.to.index;
+  for (const node of stages) {
+    node.layer = 1;
+    for (const link of links)
+      if (link.to === node && !back(link))
+        node.layer = Math.max(node.layer, link.from.layer + 1);
+  }
+  // A tank stands right before the first vessel it feeds.
+  for (const node of nodes)
+    if (node.kind === 'store')
+      node.layer = Math.min(
+        ...links.filter((l) => l.from === node).map((l) => l.to.layer - 1),
+      );
+  const depth = Math.max(...nodes.map((node) => node.layer)) + 1;
+  const layers = Array.from({ length: depth }, () => []);
+  for (const node of nodes) {
+    const ports = Math.max(
+      links.filter((l) => l.to === node && !back(l)).length,
+      links.filter((l) => l.from === node && !back(l)).length,
+    );
+    node.height =
+      node.kind === 'store'
+        ? Math.max(48, ports * PORT)
+        : Math.max(74, ports * PORT + 12);
+    layers[node.layer].push(node);
+  }
+  const pieces = [];
+  const returns = [];
+  for (const link of links) {
+    if (back(link)) {
+      returns.push(link);
+      continue;
+    }
+    let from = link.from;
+    for (let layer = from.layer + 1; layer < link.to.layer; layer++) {
+      const pass = { kind: 'pass', layer, height: 26, link };
+      layers[layer].push(pass);
+      pieces.push({ link, from, to: pass });
+      from = pass;
+    }
+    pieces.push({ link, from, to: link.to });
+  }
+  const middle = (node) => node.y + node.height / 2;
+  const stack = (layer) => {
+    let y = 0;
+    for (const node of layer) {
+      node.y = y;
+      y += node.height + 22;
+    }
+    return y - 22;
+  };
+  const heights = layers.map(stack);
+  const height = Math.max(...heights);
+  const centre = (layer) => {
+    const offset = (height - stack(layer)) / 2;
+    for (const node of layer) node.y += offset;
+  };
+  layers.forEach(centre);
+  // Moves everything next to what it is connected to, back and forth.
+  for (let round = 0; round < 12; round++) {
+    const forward = round % 2 === 0;
+    for (const layer of forward ? layers : [...layers].reverse()) {
+      for (const node of layer) {
+        const near = pieces
+          .filter((p) => (forward ? p.to : p.from) === node)
+          .map((p) => middle(forward ? p.from : p.to));
+        node.wish = near.length
+          ? near.reduce((a, b) => a + b, 0) / near.length
+          : middle(node);
+      }
+      layer.sort((a, b) => a.wish - b.wish);
+      centre(layer);
+    }
+  }
+  // Pipes run up and down between the columns, each in its own lane.
+  const most = Math.max(...links.map((link) => link.moles), 1);
+  let x = 0;
+  layers.forEach((layer, i) => {
+    const wide = Math.max(
+      ...layer.map((node) =>
+        node.kind === 'pass' ? 0 : node.kind === 'store' ? STORE : VESSEL,
+      ),
+    );
+    for (const node of layer) {
+      node.x = x;
+      node.width =
+        node.kind === 'pass' ? wide : node.kind === 'store' ? STORE : VESSEL;
+      if (node.kind === 'store') node.x += wide - STORE;
+    }
+    x += wide;
+    const gap = pieces.filter((p) => p.from.layer === i);
+    for (const side of ['from', 'to']) {
+      const other = side === 'from' ? 'to' : 'from';
+      for (const node of new Set(gap.map((p) => p[side]))) {
+        const own = gap
+          .filter((p) => p[side] === node)
+          .sort((a, b) => middle(a[other]) - middle(b[other]));
+        own.forEach((p, n) => {
+          p[side === 'from' ? 'y1' : 'y2'] =
+            middle(node) + (n - (own.length - 1) / 2) * PORT;
+        });
+      }
+    }
+    // Pipes that go down leave last, so that they do not cross each other.
+    const down = gap.filter((p) => p.y2 > p.y1).sort((a, b) => b.y1 - a.y1);
+    const up = gap.filter((p) => p.y2 <= p.y1).sort((a, b) => a.y1 - b.y1);
+    let lane = x + 14;
+    for (const p of [...up, ...down]) {
+      p.width = pipeWidth(p.link.moles, most);
+      p.x1 = p.from.x + p.from.width;
+      p.lane = lane;
+      lane += p.width + 7;
+    }
+    if (gap.length) x = lane + LABEL;
+    for (const p of gap) p.x2 = x;
+  });
+  returns.forEach((link, i) => {
+    link.width = pipeWidth(link.moles, most);
+    link.floor = height + 34 + i * 34;
+  });
+  return {
+    nodes,
+    pieces,
+    returns,
+    width: x,
+    height: height + (returns.length ? 30 + returns.length * 34 : 0),
+  };
+}
+
+/** A pipe with round elbows through the given points. */
+function pipePath(points) {
+  let d = `M${points[0]}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const [px, py] = points[i - 1];
+    const [x, y] = points[i];
+    const [nx, ny] = points[i + 1];
+    const before = Math.abs(x - px) + Math.abs(y - py);
+    const after = Math.abs(nx - x) + Math.abs(ny - y);
+    const r = Math.min(12, before / 2, after / 2);
+    if (r < 0.5) continue;
+    const from = [x - Math.sign(x - px) * r, y - Math.sign(y - py) * r];
+    const to = [x + Math.sign(nx - x) * r, y + Math.sign(ny - y) * r];
+    d += `L${from}Q${x},${y} ${to}`;
+  }
+  return `${d}L${points.at(-1)}`;
+}
+
+const drawPipe = (link, d, id, tag) => ({
+  pipe: `<g class="link${link.catalyst ? ' catalyst' : ''}" data-link="${id}" style="${colour(link.gas)}">
+    <path class="casing" d="${d}" stroke-width="${link.width + 3}"/>
+    <path class="gas" d="${d}" stroke-width="${link.width}"/>
+    <path class="flow" d="${d}"/>
+  </g>`,
+  // Names go over all the pipes.
+  tag: `<g class="link" data-link="${id}">${tag}</g>`,
+});
+
+const tagOf = (link, x, y) =>
+  `<text class="tag" x="${x}" y="${y - link.width / 2 - 5}" text-anchor="end">${html(nameOf(link.gas))} ${link.catalyst ? 'katalizör' : number(link.moles)}</text>`;
+
+function drawPipes(made) {
+  const graph = graphOf(made);
+  const { nodes, pieces, returns, width, height } = arrangeGraph(graph);
+  const { links } = graph;
+  for (const p of pieces) p.link.width = p.width;
+  const paths = links.map((link, id) => {
+    if (returns.includes(link)) {
+      const right = link.from.x + link.from.width - 24;
+      const left = link.to.x + 24;
+      const d = pipePath([
+        [right, link.from.y + link.from.height],
+        [right, link.floor],
+        [left, link.floor],
+        [left, link.to.y + link.to.height],
+      ]);
+      return drawPipe(
+        link,
+        d,
+        id,
+        tagOf(link, Math.max(left, right) - 14, link.floor),
+      );
+    }
+    const own = pieces.filter((p) => p.link === link);
+    const points = own.flatMap((p) => [
+      [p.x1, p.y1],
+      [p.lane, p.y1],
+      [p.lane, p.y2],
+      [p.x2, p.y2],
+    ]);
+    return drawPipe(
+      link,
+      pipePath(points),
+      id,
+      tagOf(link, own.at(-1).x2 - 8, own.at(-1).y2),
+    );
+  });
+  const vessels = nodes.map((node) => {
+    const { x, y, width: w, height: h } = node;
+    const near = links
+      .flatMap((l, id) => (l.from === node || l.to === node ? [id] : []))
+      .join(' ');
+    if (node.kind === 'store')
+      return `<g class="node" data-near="${near}" style="${colour(node.gas)}">
+        <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="12"/>
+        <rect class="band" x="${x + 10}" y="${y + h / 2 - 15}" width="9" height="30" rx="3"/>
+        <text class="name" x="${x + 28}" y="${y + h / 2 - 3}">${html(gasName(node.gas))}</text>
+        <text class="detail" x="${x + 28}" y="${y + h / 2 + 14}">${node.raw ? 'stoktan' : 'başlangıç'} ${number(node.moles)}</text>
+      </g>`;
+    if (node.kind === 'goal') {
+      const wanted = Object.entries(made.demand);
+      const lines =
+        wanted.length === 1
+          ? [
+              nameOf(wanted[0][0]),
+              `${number(wanted[0][1])} ${wanted[0][0].startsWith('item:') ? 'adet' : 'mol'}`,
+            ]
+          : ['Karışım', `${number(wanted.reduce((a, [, n]) => a + n, 0))} mol`];
+      return `<g class="node goal" data-near="${near}">
+        <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+        <text class="name" x="${x + 14}" y="${y + h / 2 - 3}">${html(lines[0])}</text>
+        <text class="detail" x="${x + 14}" y="${y + h / 2 + 15}">${lines[1]}</text>
+      </g>`;
+    }
+    const { step, index } = node;
+    const title = titleOf(step.column);
+    const words = title.split(' ');
+    let first = words.shift();
+    while (words.length && `${first} ${words[0]}`.length < 23)
+      first += ` ${words.shift()}`;
+    const top = y + h / 2 - (words.length ? 18 : 9);
+    return `<a href="#step-${index + 1}" data-step="${index + 1}"><g class="node" data-near="${near}">
+      <rect class="vessel" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>
+      <text class="name" x="${x + 12}" y="${top + 4}">${index + 1}. ${html(first)}</text>
+      ${words.length ? `<text class="name" x="${x + 12}" y="${top + 21}">${html(words.join(' '))}</text>` : ''}
+      <text class="detail" x="${x + 12}" y="${top + (words.length ? 40 : 24)}">${step.column.id.startsWith('hfr:') ? html(DATA.fuels[step.column.params.fuel].name.replace(' fuel', '')) : kelvin(step.column.temperature)}</text>
+    </g></a>`;
+  });
+  return `<div class="pipes scroll" tabindex="0" role="group" aria-label="Akış şeması">
+    <svg style="width:100%;min-width:${Math.round(width * 0.8)}px;max-width:${width + 8}px" viewBox="-4 -14 ${width + 8} ${height + 24}">
+      ${paths.map((p) => p.pipe).join('')}${paths.map((p) => p.tag).join('')}${vessels.join('')}
+    </svg>
+  </div>`;
+}
+
+function watchPipes(box) {
+  const light = (ids) => {
+    box.classList.toggle('focus', Boolean(ids));
+    for (const link of box.querySelectorAll('.link'))
+      link.classList.toggle('on', Boolean(ids?.has(link.dataset.link)));
+    for (const node of box.querySelectorAll('.node'))
+      node.classList.toggle(
+        'on',
+        Boolean(ids && node.dataset.near.split(' ').some((id) => ids.has(id))),
+      );
+  };
+  const find = (target) => {
+    const link = target.closest?.('.link');
+    if (link) return new Set([link.dataset.link]);
+    const node = target.closest?.('.node') ?? $('.node', target);
+    return node && box.contains(node)
+      ? new Set(node.dataset.near.split(' '))
+      : null;
+  };
+  box.addEventListener('pointerover', (event) =>
+    light(event.target.closest('.link, .node') ? find(event.target) : null),
+  );
+  box.addEventListener('pointerleave', () => light(null));
+  box.addEventListener('focusin', (event) =>
+    light(event.target.closest('a') ? find(event.target) : null),
+  );
+  box.addEventListener('focusout', () => light(null));
+}
+
+// --- Charts ---------------------------------------------------------------------------------------
+
+/** Moles on one tile during a batch. */
+function chartOf(step, env) {
+  const { column } = step;
+  if (column.flow || column.whole || column.ticks < 3) return null;
+  const points = [{ t: 0, moles: { ...column.start } }];
+  for (const gas in points[0].moles) points[0].moles[gas] *= step.scale;
+  replay(step, env, (tick, mix) =>
+    points.push({ t: tick / 2, moles: { ...mix.moles } }),
+  );
+  const change = (gas) =>
+    Math.abs((points.at(-1).moles[gas] ?? 0) - (points[0].moles[gas] ?? 0));
+  const gases = Object.keys({ ...points[0].moles, ...points.at(-1).moles })
+    .sort((a, b) => change(b) - change(a))
+    .slice(0, 5)
+    .filter((gas, i, all) => change(gas) > change(all[0]) * 0.03);
+  return { points, gases };
+}
+
+const BOX = {
+  width: 460,
+  height: 210,
+  left: 44,
+  right: 118,
+  top: 10,
+  bottom: 26,
+};
+
+function niceStep(most, count) {
+  const rough = most / count;
+  const size = 10 ** Math.floor(Math.log10(rough));
+  return [1, 2, 5, 10].find((n) => n * size >= rough) * size;
+}
+
+function drawChart({ points, gases }, id) {
+  const { width, height, left, right, top, bottom } = BOX;
+  const end = points.at(-1).t;
+  const most = Math.max(
+    ...points.flatMap((p) => gases.map((gas) => p.moles[gas] ?? 0)),
+  );
+  const x = (t) => left + (t / end) * (width - left - right);
+  const y = (n) => height - bottom - (n / most) * (height - top - bottom);
+  const step = niceStep(most, 4);
+  const grid = [];
+  for (let n = 0; n <= most * 1.001; n += step)
+    grid.push(`<line class="grid" x1="${left}" x2="${width - right}" y1="${y(n)}" y2="${y(n)}"/>
+      <text x="${left - 6}" y="${y(n) + 4}" text-anchor="end">${number(n)}</text>`);
+  const every = niceStep(end, 4);
+  for (let t = 0; t <= end * 1.001; t += every)
+    grid.push(
+      `<text x="${x(t)}" y="${height - 8}" text-anchor="middle">${format(t, 1)} sn</text>`,
+    );
+  const thin = Math.max(1, Math.floor(points.length / 200));
+  const lines = gases.map((gas) => {
+    const d = points
+      .filter((_, i) => i % thin === 0 || i === points.length - 1)
+      .map((p) => `${x(p.t).toFixed(1)},${y(p.moles[gas] ?? 0).toFixed(1)}`)
+      .join('L');
+    return `<path class="line" style="${colour(gas)}" d="M${d}"/>`;
+  });
+  // Names at the ends, moved apart where lines end close to each other.
+  const labels = gases
+    .map((gas) => ({ gas, y: y(points.at(-1).moles[gas] ?? 0) + 4 }))
+    .sort((a, b) => a.y - b.y);
+  labels.forEach((label, i) => {
+    if (i) label.y = Math.max(label.y, labels[i - 1].y + 14);
+  });
+  let floor = height - bottom + 4;
+  for (const label of labels.toReversed()) {
+    label.y = Math.min(label.y, floor);
+    floor = label.y - 14;
+  }
+  const names = labels.map(
+    ({ gas, y: at }) =>
+      `<text class="end" x="${width - right + 8}" y="${at}">${html(gasName(gas))}</text>`,
+  );
+  return `<figure class="chart" data-chart="${id}">
+    <figcaption>Bir karodaki mol, parti boyunca</figcaption>
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${html(list(gases.map(gasName)))} miktarının zamanla değişimi">
+      ${grid.join('')}${lines.join('')}${names.join('')}
+      <line class="cursor" y1="${top}" y2="${height - bottom}" visibility="hidden"/>
+    </svg>
+  </figure>`;
+}
+
+function watchChart(figure, { points, gases }) {
+  const svg = $('svg', figure);
+  const cursor = $('.cursor', figure);
+  const tip = $('#tip');
+  const hide = () => {
+    tip.hidden = true;
+    cursor.setAttribute('visibility', 'hidden');
+  };
+  svg.addEventListener('pointermove', (event) => {
+    const box = svg.getBoundingClientRect();
+    const at = ((event.clientX - box.left) / box.width) * BOX.width;
+    const share = (at - BOX.left) / (BOX.width - BOX.left - BOX.right);
+    const point =
+      points[Math.round(Math.min(Math.max(share, 0), 1) * (points.length - 1))];
+    const x =
+      BOX.left +
+      (point.t / points.at(-1).t) * (BOX.width - BOX.left - BOX.right);
+    cursor.setAttribute('x1', x);
+    cursor.setAttribute('x2', x);
+    cursor.setAttribute('visibility', 'visible');
+    tip.innerHTML = `${format(point.t, 1)} sn<br>${gases
+      .map(
+        (gas) =>
+          `${dot(gas)}${html(gasName(gas))} ${number(point.moles[gas] ?? 0)}`,
+      )
+      .join('<br>')}`;
+    tip.hidden = false;
+    const wide = tip.offsetWidth;
+    tip.style.left = `${Math.min(event.clientX + 14, innerWidth - wide - 8)}px`;
+    tip.style.top = `${Math.min(event.clientY + 14, innerHeight - tip.offsetHeight - 8)}px`;
+  });
+  svg.addEventListener('pointerleave', hide);
+}
+
+// --- Stages ---------------------------------------------------------------------------------------
+
+const facts = (rows) =>
+  `<dl>${rows
+    .filter(Boolean)
+    .map(([name, value]) => `<dt>${name}</dt><dd>${value}</dd>`)
+    .join('')}</dl>`;
+
+const warning = (title, text) =>
+  `<p class="warn"><strong>${title}</strong> ${text}</p>`;
+
+function gasTable(head, rows) {
+  return `<div class="scroll"><table>
+    <thead><tr>${head.map((text) => `<th scope="col">${text}</th>`).join('')}</tr></thead>
+    <tbody>${rows
+      .map(
+        ([gas, ...cells]) =>
+          `<tr><td>${dot(gas)}${html(nameOf(gas))}</td>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`,
+      )
+      .join('')}</tbody></table></div>`;
+}
+
+/** How to get to a temperature, and what to say if thermomachines cannot. */
+function heatingOf(step, env) {
+  const { column } = step;
+  const energy = Math.abs(step.heat);
+  const beyond = beyondThermomachine(column.temperature, env);
+  if (!beyond)
+    return {
+      how: `Termomakineyi ${kelvin(column.temperature)} değerine ayarla`,
+      warn: step.heatLimited
+        ? warning(
+            'Isı sınırlıyor.',
+            `Bu aşamada ${energy >= 1e6 ? `${number(energy / 1e6)} MJ` : `${number(energy / 1e3)} kJ`} ısı taşınacak. Süreyi tepkime değil ${env.machines} termomakine belirliyor, daha çok makine ya da daha iyi parça hızlandırır.`,
+          )
+        : '',
+    };
+  const { min, max } = thermomachine(env.tier);
+  if (beyond === 'cold')
+    return {
+      how: 'Uzaya açılan ısı değiştirici borularla soğut',
+      warn: warning(
+        'Termomakine bu kadar soğutamaz.',
+        `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
+      ),
+    };
+  return {
+    how: 'Yanan gazla, ısı değiştirici üzerinden ısıt',
+    warn: warning(
+      'Termomakine bu kadar ısıtamaz.',
+      `T${env.tier} parçalarla en yüksek ${kelvin(max)}. Isıyı ayrı bir yanma odasından al, karışıma oksijen kaçırma. Gereken enerji ${number(energy / 1e6)} MJ, yani kayıpsız olarak ${number(energy / D.FIRE_HYDROGEN_ENERGY_RELEASED)} mol hydrogen ya da tritium yakmaya denk. Bu yakıt hammaddeye eklenmedi.`,
+    ),
+  };
+}
+
+function mixTable(step) {
+  const { column, scale } = step;
+  const total = Object.values(column.start).reduce((a, b) => a + b, 0);
+  const gases = Object.keys({ ...column.start, ...column.end }).filter(
+    (gas) =>
+      Math.max(column.start[gas] ?? 0, column.end[gas] ?? 0) * scale > 0.005,
+  );
+  return gasTable(
+    ['Karo başına', 'Oran', 'Koyulan mol', 'Parti sonunda'],
+    gases.map((gas) => [
+      gas,
+      column.start[gas]
+        ? `%${format((column.start[gas] / total) * 100, 2)}`
+        : '',
+      column.start[gas] ? number(column.start[gas] * scale) : '',
+      number((column.end[gas] ?? 0) * scale),
+    ]),
+  );
+}
+
+function givesText(step) {
+  const { gives } = flowsOf(step);
+  const main = step.column.makes;
+  const gases = Object.keys(gives)
+    .filter((gas) => gives[gas] > 0.05)
+    .sort((a, b) => (b === main) - (a === main) || gives[b] - gives[a]);
+  return `Verir: ${gases.map((gas) => `${number(gives[gas])} ${gas.startsWith('item:') ? 'adet' : 'mol'} ${html(nameOf(gas))}`).join(', ')}`;
+}
+
+function crystalBody(step) {
+  const { recipe, band, quality, used } = crystallizer(
+    step.column.params.recipe,
+  );
+  const each = Object.entries(recipe.needs);
+  const supply = checkMix(recipe.needs, D.T20C, 500);
+  return `<div>${facts([
+    ['Tarif', html(recipe.name)],
+    [
+      'Sıcaklık',
+      band[1] === null
+        ? `${kelvin(band[0])} üstünde her sıcaklık`
+        : `${kelvin(band[0])} – ${kelvin(band[1])} arasında tut`,
+    ],
+    [
+      'Üretim',
+      `${step.batches} kez, her biri ${duration(step.column.ticks / 2)}`,
+    ],
+    ['Kalite', `${quality}/100`],
+    ['Harcanan', `Tarifteki gazın ${percent(used)} kadarı`],
+  ])}${gasTable(
+    ['Her üretim için', 'İçeride olmalı', 'Harcanan'],
+    each.map(([gas, moles]) => [gas, number(moles), number(moles * used)]),
+  )}</div>
+  <p class="notes">${
+    band[1] === null
+      ? 'Bu tarifin üst sıcaklık sınırı yok, bu yüzden kaliteyi yükselten orta bölge de yok. Gazın tamamı harcanır.'
+      : 'Bu aralık kaliteyi yükseltir. Üretim bitene kadar burada kalırsa gazın büyük kısmı içeride kalır ve sonraki üretimde kullanılır. Aralık dışında kötü sıcaklıkta gazın iki katına kadarı gider.'
+  } ${recipe.energy > 0 ? 'Üretim ısı verir, soğut.' : 'Üretim ısı emer, ısıt.'}</p>
+  ${
+    supply.stable
+      ? ''
+      : warning(
+          'Gazları besleme borusunda karıştırma.',
+          `Oda sıcaklığında tepkimeye girerler: ${html(list(supply.reactions.map((id) => DATA.reactions[id].name)))}.`,
+        )
+  }`;
+}
+
+function hfrBody(step) {
+  const {
+    fuel: id,
+    level,
+    moderator,
+    injection,
+    breeding,
+  } = step.column.params;
+  const fuel = DATA.fuels[id];
+  const minutes = (gas) => step.column.net[gas];
+  const gases = Object.keys(step.column.net).filter(
+    (gas) => Math.abs(minutes(gas)) > 0.05,
+  );
+  return `<div>${facts([
+    ['Yakıt', html(fuel.name)],
+    ['Güç seviyesi', level],
+    ['Yakıt enjeksiyonu', `${number(injection)} mol/sn`],
+    ['Isı iletkeni', '500'],
+    [
+      'Moderatör',
+      Object.keys(moderator).length
+        ? Object.keys(moderator)
+            .map(
+              (gas) =>
+                `en az ${number(moderator[gas])} mol ${html(gasName(gas))}`,
+            )
+            .join(', ')
+        : 'gerekmez',
+    ],
+    ['Bu seviyede süre', duration(step.runs * 60)],
+    ['Isınma payı', `${duration(LEVEL_SECONDS * level)} (tahmin)`],
+  ])}${gasTable(
+    ['Dakikada', 'Mol'],
+    gases.map((gas) => [
+      gas,
+      `${minutes(gas) > 0 ? '+' : ''}${number(minutes(gas))}`,
+    ]),
+  )}</div>
+  ${warning('Hızlar teorik üst sınırdır.', 'Reaktörün ısı, demir ve hasar dengesi hesaba katılmadı. Gerçek üretim daha yavaş olur.')}
+  ${
+    level < 6 && Object.keys(moderator).length
+      ? '<p class="notes">Oyun kodu 1–5. seviyelerde moderatördeki plasma, BZ ve Proto-Nitrate’i azaltmak yerine artırıyor. Hesap kodu olduğu gibi izler, bu davranış düzeltilirse sonuç değişir.</p>'
+      : ''
+  }
+  ${breeding ? '<p class="notes">Atık çıkarmayı kapalı tut: çekirdekte biriken ürün Anti-Noblium üretimini artırır. Hesap 650 mol birikmiş ürün varsayar.</p>' : ''}`;
+}
+
+function stageBody(step, env, chart, id) {
+  const { column } = step;
+  if (column.whole) return crystalBody(step);
+  const method = METHODS[column.id];
+  if (!method) return hfrBody(step);
+  const place = `${step.tiles} karo`;
+  if (method.flow) {
+    const rate = (gas) =>
+      ((column.net[gas] ?? 0) * step.runs) / (step.seconds || 1);
+    const { o2, plasma } = column.start;
+    return `<div>${facts([
+      ['Yer', `${place}, sürekli çalışır`],
+      [
+        'Odada tut',
+        `karo başına ${number(o2)} mol oksijen, ${number(plasma)} mol plasma`,
+      ],
+      ['Oran', 'Oksijen plasmanın 100 katı'],
+      [
+        'Tutuşma',
+        `En az ${kelvin(D.PLASMA_MINIMUM_BURN_TEMPERATURE)}, en iyisi ${kelvin(D.PLASMA_UPPER_TEMPERATURE)} üstü`,
+      ],
+      [
+        'Çalışırken',
+        `${kelvin(column.temperature)}, ${number(column.pressure)} kPa`,
+      ],
+      ['Süre', duration(step.seconds)],
+    ])}${gasTable(
+      ['Bütün odada', 'Saniyede mol', 'Toplam mol'],
+      Object.keys(column.net).map((gas) => [
+        gas,
+        `${rate(gas) > 0 ? '+' : ''}${number(rate(gas))}`,
+        number(column.net[gas] * step.runs),
+      ]),
+    )}</div>
+    <p class="notes">Bir scrubber hattı tritiumu, ayrı bir hat su buharını çeksin. Bir vent siphon modunda gazın kalanını alıp soğutarak odaya geri versin. ${method.note}</p>
+    ${warning('Tehlike.', method.risk)}`;
+  }
+  const { how, warn } = method.free
+    ? {
+        how: `${kelvin(column.temperature)} sıcaklıkta doldur, kendi kendine ısınır`,
+        warn: '',
+      }
+    : heatingOf(step, env);
+  const batch = column.ticks / 2;
+  return `<div>${facts([
+    ['Sıcaklık', how],
+    [
+      'Yer',
+      `${place}, ${step.batches > 1 ? `${step.batches} parti` : 'tek parti'}`,
+    ],
+    ['Dolu basınç', `${number(column.pressure * step.scale)} kPa`],
+    [
+      'Tepkime süresi',
+      column.ticks === 1
+        ? 'Anında (tek tick)'
+        : `parti başına ${duration(batch)}`,
+    ],
+    ['Toplam süre', duration(step.seconds)],
+  ])}${mixTable(step)}</div>
+  ${chart ? drawChart(chart, id) : ''}
+  <p class="notes">${method.note ?? ''}
+    ${step.interleaved ? 'Bu aşama, gazını kullandığı başka bir aşamayla dönüşümlü çalışır.' : ''}
+    ${method.jams ? 'Gazlar tam oranda biterse oyunun yuvarlama hatası tepkimeyi kilitleyebilir. Durursa gazlardan birinden birkaç mol daha ekle.' : ''}</p>
+  ${warn}${method.risk ? warning('Tehlike.', method.risk) : ''}`;
+}
+
+// --- Result ---------------------------------------------------------------------------------------
+
+function headline(target) {
+  if (target.type === 'gas')
+    return `${number(target.moles)} mol ${html(gasName(target.gas))}`;
+  if (target.type === 'mix') return `${number(target.moles)} mol karışım`;
+  const { name, amount } = DATA.recipes[target.recipe];
+  return `${target.count * amount} ${html(name)}`;
+}
+
+function failure({ failed, missing, unlocks, share, gas }, target) {
+  if (failed === 'unreachable') {
+    const names = { hfr: 'HFR', supermatter: 'supermatter arkı' };
+    const ways = unlocks.map((option) =>
+      list(Object.keys(option).map((key) => names[key])),
+    );
+    return `Bu ayarlarla ${html(list(missing.map(gasName)))} üretilemez. ${
+      ways.length
+        ? `Gereken: ${ways.join(' ya da ')}. Donanım bölümünden açabilirsin.`
+        : 'Eldeki gazlar hiçbir üretim yolunu başlatmaya yetmiyor, stoğa gaz ekle.'
+    }`;
+  }
+  if (failed === 'stock')
+    return `Eldeki gaz yetmiyor. ${gas && DATA.gases[gas] ? `İlk biten ${html(gasName(gas))}. ` : ''}${
+      share > 0.002
+        ? `Bu stokla hedefin en fazla ${percent(share)} kadarı çıkar${target.type === 'crystal' ? '' : `, yani yaklaşık ${number(share * target.moles)} mol`}.`
+        : 'Stok, en küçük partiyi bile doldurmuyor.'
+    }`;
+  return 'Bu hedef için sıfırdan başlatılabilen bir sıra bulunamadı. Stoğa başlangıç için biraz ara gaz ekle.';
+}
+
+function mixSection(target) {
+  const total = Object.values(target.parts).reduce((a, b) => a + b, 0);
+  const check = checkMix(target.parts, target.temperature, target.kpa);
+  const parts = Object.entries(target.parts).filter(([, part]) => part > 0);
+  let text;
+  if (check.stable)
+    text = `<p>${kelvin(target.temperature)} ve ${number(target.kpa)} kPa altında karışım değişmeden kalır.</p>`;
+  else {
+    const safe = safeTemperature(target.parts, target.temperature, target.kpa);
+    text = warning(
+      'Karışım bu sıcaklıkta durmaz.',
+      `${html(list(check.reactions.map((id) => DATA.reactions[id].name)))} başlar ve 5 dakikada gazın ${percent(check.changed)} kadarı değişir. ${
+        safe === null
+          ? 'Denenen hiçbir sıcaklıkta kararlı değil. Gazları ayrı sakla, kullanırken karıştır.'
+          : `${kelvin(safe)} sıcaklıkta kararlıdır.`
+      }`,
+    );
+  }
+  return `<h3>Son karışım</h3>${text}${gasTable(
+    ['Gaz', 'Oran', 'Mol'],
+    parts.map(([gas, part]) => [
+      gas,
+      `%${format((part / total) * 100, 2)}`,
+      number((part / total) * target.moles),
+    ]),
+  )}`;
+}
+
+function rawSection(made, stock) {
+  const raws = Object.keys(made.raw).filter((gas) => made.raw[gas] > 0.005);
+  const others = Object.keys(made.left).filter(
+    (gas) => !raws.includes(gas) && made.left[gas] > 0.5,
+  );
+  return `<h3>Stoktan alınacaklar</h3>${gasTable(
+    ['Gaz', 'Al', 'Sonunda geri kalan', 'Harcanan', 'Stoktaki payı'],
+    raws.map((gas) => {
+      const back = Math.min(made.left[gas] ?? 0, made.raw[gas]);
+      return [
+        gas,
+        number(made.raw[gas]),
+        number(back),
+        number(made.raw[gas] - back),
+        percent(made.raw[gas] / stock[gas]),
+      ];
+    }),
+  )}${
+    others.length
+      ? `<p>Ayrıca elinde kalır: ${others.map((gas) => `${number(made.left[gas])} mol ${html(nameOf(gas))}`).join(', ')}.</p>`
+      : ''
+  }`;
+}
+
+function starterSection(made, env) {
+  if (!made.starters.length) return '';
+  const items = made.starters.map(({ gas, moles, steps }) => {
+    const lines = steps.map((step) => {
+      const { column } = step;
+      const fill = Object.entries(column.start)
+        .map(([g, n]) => `${number(n * step.scale)} mol ${html(gasName(g))}`)
+        .join(' + ');
+      const place = column.flow
+        ? `${step.tiles} karo, ${duration(step.seconds)} sürekli`
+        : `${step.tiles} karo${step.batches > 1 ? `, ${step.batches} parti` : ''}, ${column.ticks === 1 ? 'anında biter' : duration(column.ticks / 2)}`;
+      const beyond =
+        column.flow || METHODS[column.id]?.free
+          ? null
+          : beyondThermomachine(column.temperature, env);
+      return `<li>${html(titleOf(column))}: karo başına ${fill}. ${column.flow ? '' : `${kelvin(column.temperature)}${beyond ? ' (termomakine sınırı dışında)' : ''}, `}${place}.</li>`;
+    });
+    return `<p>Önce ${number(moles)} mol ${html(gasName(gas))}:</p><ol>${lines.join('')}</ol>`;
+  });
+  return `<h3>Döngüyü başlatmak için</h3>
+    <p class="lead">Bazı aşamalar, kendi zincirlerinden çıkan bir gaza baştan ihtiyaç duyar. İlk miktarı böyle üret.</p>${items.join('')}`;
+}
+
+/** What sets another plan apart from the first one. */
+function difference(item, main) {
+  const name = (family) => {
+    const [, fuel, level] = family.split(':');
+    return level
+      ? `HFR ${level}. seviye (${DATA.fuels[fuel].name.replace(' fuel', '')})`
+      : family;
+  };
+  const without = [...main.families].filter(
+    (family) => !item.families.has(family),
+  );
+  const added = [...item.families].filter(
+    (family) => !main.families.has(family),
+  );
+  if (item.avoided && without.includes(item.avoided))
+    return `${name(item.avoided)} olmadan`;
+  if (without.length) return `${name(without[0])} olmadan`;
+  return added.length ? `${name(added[0])} ile` : 'Başka koşullarla';
+}
+
+function render() {
+  const { request, result, choice } = shown;
+  const { target, env, stock } = request;
+  const box = $('#result');
+  if (result.failed) {
+    box.innerHTML = `<h2>${headline(target)}</h2><p class="lead">${failure(result, target)}</p>${target.type === 'mix' ? mixSection(target) : ''}`;
+    return;
+  }
+  const plans = [result.main, ...result.alternatives];
+  const made = plans[choice];
+  const charts = made.steps.map((step) => chartOf(step, env));
+  const used = Object.values(made.raw).reduce((a, b) => a + b, 0);
+  const lead = made.steps.length
+    ? `${made.steps.length} aşama, yaklaşık ${duration(made.seconds)}. Stoktan toplam ${number(used)} mol gaz alınır.`
+    : 'Hepsi stokta var, üretmeye gerek yok.';
+  const button = (
+    item,
+    i,
+  ) => `<button type="button" data-plan="${i}" aria-pressed="${i === choice}">
+      ${i === 0 ? 'Önerilen plan' : html(difference(item, plans[0]))}
+      <small>${duration(item.seconds)}, stokun ${percent(item.rawShare)} kadarı</small>
+    </button>`;
+  box.innerHTML = `
+    <h2>${headline(target)}</h2>
+    <p class="lead">${lead}</p>
+    ${plans.length > 1 ? `<div class="plans">${plans.map(button).join('')}</div>` : ''}
+    ${made.steps.length ? drawPipes(made) : ''}
+    ${target.type === 'mix' ? mixSection(target) : ''}
+    ${rawSection(made, stock)}
+    ${starterSection(made, env)}
+    ${
+      made.steps.length
+        ? `<h3>Aşamalar</h3><ol class="steps">${made.steps
+            .map(
+              (step, i) => `<li class="step" id="step-${i + 1}">
+          <div class="number">${i + 1}</div>
+          <div class="body"><header><h4>${html(titleOf(step.column))}</h4><p class="gives">${givesText(step)}</p></header>
+          ${stageBody(step, env, charts[i], i)}</div></li>`,
+            )
+            .join('')}</ol>
+      <h3>Bu sayılar neyi varsayar?</h3>
+      <p class="lead">Süreler tepkime ve ısıtma süresidir. Aşamalar arka arkaya çalışır, her parti için doldurma ve boşaltmaya ${TURNAROUND_SECONDS} sn eklenir. Boru döşeme ve pompa akışı dahil değildir. Karolardaki gazın eşit karıştığı, her partiden artan gazın filtrelenip geri kullanıldığı kabul edilir. Hammadde, mol değil stoktaki pay olarak karşılaştırılır: az bulunan gaz daha pahalı sayılır.</p>`
+        : ''
+    }`;
+  const pipes = $('.pipes', box);
+  if (pipes) watchPipes(pipes);
+  for (const figure of box.querySelectorAll('[data-chart]'))
+    watchChart(figure, charts[figure.dataset.chart]);
+}
+
+// --- Start ----------------------------------------------------------------------------------------
+
+form.elements.gas.innerHTML = gasOptions();
+form.elements.recipe.innerHTML = Object.entries(DATA.recipes)
+  .map(([id, { name }]) => `<option value="${id}">${html(name)}</option>`)
+  .join('');
+
+form.addEventListener('submit', (event) => event.preventDefault());
+form.addEventListener('input', changed);
+form.addEventListener('click', ({ target }) => {
+  if (target.id === 'add-part') addRow(state.parts, 10);
+  else if (target.id === 'add-stock') addRow(state.stock, 1000);
+  else if (target.id === 'reset-stock') {
+    state.stock = tankStock();
+    fillRows();
+    changed();
+  } else if (target.dataset.remove !== undefined) {
+    target.closest('.row').remove();
+    changed();
+  }
+});
+$('#result').addEventListener('click', (event) => {
+  const choice = event.target.closest('[data-plan]');
+  const step = event.target.closest('[data-step]');
+  if (choice) {
+    shown.choice = Number(choice.dataset.plan);
+    render();
+    $(`[data-plan="${shown.choice}"]`).focus();
+  } else if (step) {
+    // The hash has the settings, so jump without it.
+    event.preventDefault();
+    $(`#step-${step.dataset.step}`).scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? 'auto'
+        : 'smooth',
+    });
+  }
+});
+addEventListener('hashchange', () => {
+  readHash();
+  fillForm();
+  calculate();
+});
+readHash();
+fillForm();
+calculate();
+</script>
+</body>
+</html>
