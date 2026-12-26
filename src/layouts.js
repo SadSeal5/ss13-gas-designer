@@ -25,7 +25,6 @@ const PORTS = {
   valve: ({ dir }) => [back(dir), dir],
   mixer: ({ dir }) => [back(dir), right(dir), dir],
   filter: ({ dir }) => [back(dir), right(dir), dir],
-  tank: () => [NORTH, EAST, SOUTH, WEST],
 };
 export const portsOf = (item) => PORTS[item.kind]?.(item) ?? [];
 
@@ -54,18 +53,23 @@ function feed() {
   ];
 }
 
-function room(left, top, w, h) {
+/**
+ * Open floor with ATMOS holofans around it. Gas only moves straight, so the corners stay open. The two posts are
+ * walls, because an air alarm and a button need one to hang on.
+ */
+function room(left, top, w, h, posts) {
   const items = [];
   for (let y = -1; y <= h; y++)
     for (let x = -1; x <= w; x++) {
-      const inside = x >= 0 && y >= 0 && x < w && y < h;
-      items.push({
-        kind: inside ? 'floor' : 'wall',
-        x: left + x,
-        y: top + y,
-      });
+      const [insideX, insideY] = [x >= 0 && x < w, y >= 0 && y < h];
+      if (insideX || insideY)
+        items.push({
+          kind: insideX && insideY ? 'floor' : 'holofan',
+          x: left + x,
+          y: top + y,
+        });
     }
-  return items;
+  return [...items, ...posts.map(([x, y]) => ({ kind: 'wall', x, y }))];
 }
 
 function ghetto() {
@@ -86,35 +90,48 @@ function ghetto() {
   };
 }
 
-/** Three tiles in a row: the injector between two scrubbers that both take the tritium out. */
-function burn3() {
+/**
+ * A chamber like the ones of a station: the injector on one side, the scrubbers next to it.
+ * An open valve makes a ring of it: scrubbers, thermomachine, injector.
+ */
+function chamber(rows, docks) {
+  // In the middle row the scrubbers reach every tile.
+  const low = rows > 1 ? 5 : 4;
+  // The first row is only for canister C and D.
+  const up = docks > 2 ? 0 : 1;
+  const items = [
+      ...room(4, 4, 3, rows, [
+        [3, 3],
+        [7, 3],
+      ]),
+      dock('A', 0, 2, EAST),
+      at('mixer', 1, 2, EAST),
+      dock('B', 1, 3, NORTH),
+      ...Array.from({ length: docks - 2 }, (_, i) => [
+        dock('CD'[i], 2 + i, 0, SOUTH),
+        at('pump', 2 + i, 1, SOUTH, { job: 'CD'[i] }),
+      ]).flat(),
+      ...pipe('main', [2, 2], [3, 2], [4, 2], [4, 1], [4, 3]),
+      at('meter', 4, 2),
+      at('injector', 4, 4, NORTH),
+      at('igniter', 5, 4),
+      at('sensor', 5, 4),
+      at('alarm', 3, 3),
+      at('switch', 7, 3),
+      ...[5, 6].flatMap((x) => [
+        at('scrubber', x, low, NORTH, { job: 'product' }),
+        ...pipe('product', [x, 2], [x, 3], ...(rows > 1 ? [[x, 4]] : [])),
+      ]),
+      ...pipe('product', [6, 1]),
+      at('valve', 5, 1, WEST, { job: 'ring' }),
+      at('thermo', 7, 1, WEST),
+      at('pump', 7, 2, EAST, { job: 'product' }),
+      dock('product', 8, 2, WEST),
+  ];
   return {
     w: 9,
-    h: 5,
-    items: [
-      ...room(4, 1, 3, 1),
-      dock('A', 3, 3, EAST),
-      at('mixer', 4, 3, EAST),
-      dock('B', 4, 4, NORTH),
-      ...pipe('main', [5, 3], [5, 2]),
-      at('injector', 5, 1, SOUTH),
-      at('igniter', 5, 1),
-      at('sensor', 5, 1),
-      at('alarm', 4, 2),
-      at('switch', 6, 2),
-      at('scrubber', 4, 1, WEST, { job: 'product' }),
-      at('scrubber', 6, 1, EAST, { job: 'product' }),
-      ...pipe(
-        'product',
-        ...[2, 3].map((x) => [x, 1]),
-        ...[2, 3, 4, 5, 6, 7, 8].map((x) => [x, 0]),
-        [8, 1],
-        [7, 1],
-      ),
-      at('thermo', 1, 0, EAST, { job: 'product' }),
-      at('pump', 1, 1, WEST, { job: 'product' }),
-      dock('product', 0, 1, EAST),
-    ],
+    h: rows + 5 - up,
+    items: items.map((item) => ({ ...item, y: item.y - up })),
   };
 }
 
@@ -132,7 +149,10 @@ function burn9() {
     [5, 4, SOUTH],
   ];
   const items = [
-      ...room(3, 2, 3, 3),
+      ...room(3, 2, 3, 3, [
+        [2, 5],
+        [6, 5],
+      ]),
       dock('A', 2, 8, EAST),
       at('mixer', 3, 8, EAST),
       dock('B', 3, 9, NORTH),
@@ -171,28 +191,28 @@ function burn9() {
   return { w: 5, h: 10, items: items.map((item) => ({ ...item, x: item.x - 2 })) };
 }
 
-/** `docks`: how many gases go in, `tanks`: pressure tanks in a row share their gas. */
-function station(docks, tanks) {
+/** A purple line like the ones of a station: canisters on it, a thermomachine and a filter at the end. */
+function line(docks) {
   const extra = Math.max(0, docks - 2);
   const x = 2 + extra;
-  const end = x + tanks;
   return {
-    w: end + 2,
-    h: extra ? 4 : 3,
+    w: x + 4,
+    h: 4,
     items: [
       dock('A', 0, 1, EAST),
       at('mixer', 1, 1, EAST),
       dock('B', 1, 2, NORTH),
       ...Array.from({ length: extra }, (_, i) => [
-        ...pipe('main', [2 + i, 1]),
         at('pump', 2 + i, 2, NORTH, { job: 'CD'[i] }),
         dock('CD'[i], 2 + i, 3, NORTH),
       ]).flat(),
-      ...Array.from({ length: tanks }, (_, i) => at('tank', x + i, 1)),
+      ...pipe('main', ...Array.from({ length: extra + 2 }, (_, i) => [2 + i, 1])),
+      at('meter', 2, 1),
       at('thermo', x, 0, SOUTH),
-      at('filter', end, 1, EAST),
-      dock('product', end, 2, NORTH),
-      dock('waste', end + 1, 1, WEST),
+      at('connector', x + 1, 0, SOUTH, { holds: 'reactor' }),
+      at('filter', x + 2, 1, EAST),
+      dock('product', x + 2, 2, NORTH),
+      dock('waste', x + 3, 1, WEST),
     ],
   };
 }
@@ -215,9 +235,9 @@ function mixing(gases) {
 
 export const layoutOf = {
   ghetto,
-  burn3,
+  chamber,
   burn9,
-  station,
+  line,
   mixing,
 };
 
@@ -240,18 +260,19 @@ export function joined(layout, item, dir) {
 export const armsOf = (layout, item) =>
   [NORTH, EAST, SOUTH, WEST].filter((dir) => joined(layout, item, dir).length);
 
-/** Everything on the net around `start`: { arms, ports: [[item, dir], ...] } */
-export function netOf(layout, start, first) {
+/** Everything on the net around `start`: { arms, ports: [[item, dir], ...] }. `open`: valves are open. */
+export function netOf(layout, start, first, open = false) {
   const seen = new Set();
   const found = { arms: 0, ports: [] };
   const visit = (item, dir) => {
-    const passes = item.kind === 'pipe' || item.kind === 'tank';
+    const passes = item.kind === 'pipe' || (open && item.kind === 'valve');
     const key = `${layout.items.indexOf(item)}:${passes ? '' : dir}`;
     if (seen.has(key)) return;
     seen.add(key);
     if (item.kind === 'pipe') found.arms += armsOf(layout, item).length;
-    else found.ports.push([item, dir]);
-    const ways = passes ? [0, 1, 2, 3] : [dir];
+    else if (!passes) found.ports.push([item, dir]);
+    const ways =
+      item.kind === 'pipe' ? [0, 1, 2, 3] : passes ? portsOf(item) : [dir];
     for (const way of ways)
       for (const other of joined(layout, item, way)) visit(other, back(way));
   };

@@ -37,23 +37,26 @@ export const SETUP_TEXT = {
     name: ['Uzman', 'Expert'],
     size: ['3 karo oda', '3 tile chamber'],
     about: [
-      'Tritium 3 karoluk kapalı bir odada yakılır, diğer gazların hepsi tek bir basınç tankında sırayla yapılır.',
-      'Tritium burns in a sealed chamber of 3 tiles, all other gases are made one after another in a single pressure tank.',
+      'Holofan\'larla çevrili 3 karoluk tek oda her gaza yeter. Tritium içinde yanar; diğer gazlarda vana açılır, oda ve borular bir halka olur. Ürünü scrubber\'lar süzer.',
+      'One chamber of 3 tiles with holofans around it is enough for every gas. Tritium burns in it; for the other gases a valve makes a ring of the chamber and the pipes. The scrubbers pick out the product.',
     ],
   },
   pro: {
     name: ['Professional Atmosian', 'Professional Atmosian'],
-    size: ['3×3 oda + istasyonlar', '3×3 chamber + stations'],
+    size: ['3×3 odalar + mor hatlar', '3×3 chambers + purple lines'],
     about: [
-      '3×3 yakma odası ve her gaz için ayrı bir tank istasyonu. Hepsi aynı anda çalışır, bu yüzden en hızlısı budur.',
-      'A 3×3 burn chamber and a tank station of its own for every gas. They all run at the same time, so this is the fastest one.',
+      'Tritium ve BZ için birer 3×3 holofan odası, diğer her gaz için istasyondaki gibi thermomachine\'li mor bir hat. Hepsi aynı anda çalışır, bu yüzden en hızlısı budur.',
+      'A 3×3 holofan chamber each for tritium and BZ, and for every other gas a purple line with a thermomachine like on the station. They all run at the same time, so this is the fastest one.',
     ],
   },
 };
 
 /** The rigs that have to be built. The canister of the ghetto rig is taken off for tritium. */
 const drawingOf = (rig) => (rig === 'ghettoBurn' ? 'ghetto' : rig);
-export const isChamber = (rig) => rig.startsWith('burn');
+/** A chamber whose pipes can be a ring. */
+const isRing = (rig) => rig.startsWith('chamber');
+const isChamber = (rig) => isRing(rig) || rig.startsWith('burn');
+const isLine = (rig) => rig.startsWith('line');
 const isGhetto = (rig) => rig.startsWith('ghetto');
 
 export function stageTitle(stage) {
@@ -62,11 +65,12 @@ export function stageTitle(stage) {
 
 export function rigName(rig, stages = []) {
   if (isGhetto(rig)) return ['Ghetto düzeneği', 'Ghetto rig'];
-  if (rig === 'burn3') return ['3 karoluk tritium odası', '3 tile tritium chamber'];
+  if (rig === 'chamber3') return ['3 karoluk holofan odası', '3 tile holofan chamber'];
+  if (rig === 'chamber9') return ['3×3 BZ odası', '3×3 BZ chamber'];
   if (rig === 'burn9') return ['3×3 tritium odası', '3×3 tritium chamber'];
   if (rig.startsWith('mixing')) return ['Karıştırma hattı', 'Mixing line'];
   const gases = stages.map((stage) => nameOf(stage.gas)).join(', ');
-  return [`Tank istasyonu (${gases})`, `Tank station (${gases})`];
+  return [`Mor hat (${gases})`, `Purple line (${gases})`];
 }
 
 /* ---------- the plan of one stage ---------- */
@@ -95,6 +99,8 @@ export function isIdle(item, stage) {
   if (dock) return !gasAt(item, stage);
   if (kind === 'pump' && 'CD'.includes(job)) return !fillOf(stage, job);
   if (kind === 'volume') return !stage.flow;
+  if (['igniter', 'switch'].includes(kind))
+    return !stage.flow && !stage.phases.includes('spark');
   return false;
 }
 
@@ -119,9 +125,13 @@ export function labelOf(item, stage) {
   if (kind === 'pump' && fillOf(stage, job))
     return both(`${fillOf(stage, job).kpa} kPa`);
   if (kind === 'thermo')
-    return both(job ? '293 K' : `${heats(stage).map(n).join('→')} K`);
+    return both(
+      job || !heats(stage).length
+        ? '293 K'
+        : `${heats(stage).map(n).join('→')} K`,
+    );
   if (kind === 'volume' || kind === 'injector')
-    return both(`${stage.flow.rate} L/s`);
+    return both(`${stage.flow?.rate ?? 200} L/s`);
   if (kind === 'filter') return both(shortOf(stage.gas));
   if (kind === 'scrubber')
     return job === 'product' ? both(shortOf(stage.gas)) : both('H2O + CO2');
@@ -146,7 +156,7 @@ export function itemInfo(item, stage) {
       waste: ['Artık borusu', 'Leftover pipe'],
     };
     return info(names[item.net], [
-      'Haritadaki renge boya: farklı renkteki borular yan yana dursa da birleşmez.',
+      'Haritadaki renge boya. Farklı renkteki borular yan yana dursa da birleşmez.',
       'Paint it in the colour of the map: pipes of different colours do not join, even next to each other.',
     ]);
   }
@@ -219,8 +229,8 @@ export function itemInfo(item, stage) {
     case 'pump':
       return job === 'product'
         ? info(both('Pressure pump'), [
-            `${MIXER_LIMIT} kPa ve açık: borudaki tritium'u canister'a basar.`,
-            `${MIXER_LIMIT} kPa and on: pushes the tritium from the pipe into the canister.`,
+            `${MIXER_LIMIT} kPa: sarı hattaki ${nameOf(stage.gas)} gazını canister'a basar.`,
+            `${MIXER_LIMIT} kPa: pushes the ${nameOf(stage.gas)} from the yellow line into the canister.`,
           ])
         : info(both('Pressure pump'), [
             `Hedef: ${fillOf(stage, job)?.kpa} kPa. Ulaşınca kapat.`,
@@ -232,11 +242,15 @@ export function itemInfo(item, stage) {
         `${stage.flow?.rate} L/s. Only runs while tritium burns.`,
       ]);
     case 'valve':
+      if (job === 'ring')
+        return info(both('Manual valve'), stage.flow
+          ? ['Tritium yakarken kapalı: mor ve sarı hat ayrı kalır.', 'Closed while tritium burns: the purple and the yellow line stay apart.']
+          : ['Açıkken mor ve sarı hat birleşir, oda ile thermomachine arasında bir halka olur. Ürünü çekerken kapat.', 'While it is open the purple and the yellow line are one ring between the chamber and the thermomachine. Close it to take the product out.']);
       return info(both('Manual valve'), stage.flow
         ? ['Oksijeni doldururken açık, yakarken kapalı.', 'Open to fill in the oxygen, closed while it burns.']
         : ['Doldururken açık, dolunca kapalı.', 'Open to fill, closed after that.']);
     case 'thermo':
-      return info(both('Thermomachine'), job
+      return info(both('Thermomachine'), job || !heats(stage).length
         ? ['293 K ve açık: sıcak gazı canister\'dan önce soğutur.', '293 K and on: cools the hot gas before the canister.']
         : [`Sırayla: ${heats(stage).map(n).join(' K, ')} K`, `In this order: ${heats(stage).map(n).join(' K, ')} K`], [
         'Alt-click sıcaklık aralığını, Ctrl-click açma kapamayı değiştirir. Port\'u boruya bakmalı: panel açıkken wrench ile döner.',
@@ -247,19 +261,21 @@ export function itemInfo(item, stage) {
         `${nameOf(stage.gas)} seç, ${MIXER_LIMIT} kPa. Reaksiyon bitene kadar kapalı.`,
         `Select ${nameOf(stage.gas)}, ${MIXER_LIMIT} kPa. Keep it off until the reaction is over.`,
       ]);
-    case 'tank':
-      return info(both('Large Gas Tank'), [
-        '2500 L, reaksiyon bunun içinde olur. Wrench ile boruya bakan her kenarda port aç. Yan yana tanklar gazı paylaşır.',
-        '2500 L, the reaction happens in here. Open a port on every side with a pipe with a wrench. Tanks next to each other share their gas.',
+    case 'meter':
+      return info(both('Gas meter'), [
+        'Borunun üstüne konur; basıncını ve sıcaklığını uzaktan bakınca gösterir.',
+        'Sits on the pipe; look at it to see the pressure and temperature inside.',
       ]);
     case 'injector':
-      return info(both('Air injector'), [
-        `Oksijeni doldururken 200 L/s, yakarken ${stage.flow.rate} L/s.`,
-        `200 L/s to fill in the oxygen, ${stage.flow.rate} L/s while it burns.`,
-      ]);
+      return info(both('Air injector'), stage.flow
+        ? [
+            `Oksijeni doldururken 200 L/s, yakarken ${stage.flow.rate} L/s.`,
+            `200 L/s to fill in the oxygen, ${stage.flow.rate} L/s while it burns.`,
+          ]
+        : ['200 L/s: borudaki gazı odaya basar.', '200 L/s: pushes the gas from the pipe into the chamber.']);
     case 'scrubber':
       return info(both('Vent scrubber'), job === 'product'
-        ? ['Sadece Tritium, Expanded range.', 'Only Tritium, expanded range.']
+        ? [`Ürünü çekerken: Scrubbing, sadece ${nameOf(stage.gas)}, Expanded range.`, `To take the product out: scrubbing, only ${nameOf(stage.gas)}, expanded range.`]
         : ['Water Vapor ve Carbon Dioxide, Expanded range.', 'Water Vapor and Carbon Dioxide, expanded range.'], [
         'Air alarm\'dan ayarlanır.',
         'You set it at the air alarm.',
@@ -284,10 +300,18 @@ export function itemInfo(item, stage) {
         'Odanın basıncını, sıcaklığını ve gazlarını gösterir, scrubber\'ları buradan ayarlarsın.',
         'Shows pressure, temperature and gases of the chamber. The scrubbers are set here.',
       ]);
+    case 'holofan':
+      return info(both('ATMOS holofan'), [
+        'Gazı tutar, ışığı ve insanı geçirir. Projektörü sağ tıklayınca (elindeyken) 40 saniye neredeyse şeffaf olur. Bir projektör en fazla 6 tane tutar.',
+        'Holds the gas, lets light and people through. Right-click the projector in your hand to make them nearly clear for 40 seconds. One projector keeps 6 of them at most.',
+      ], [
+        'Isıyı tutmaz: içeride ateş yanacaksa bu karo vakum olmalı, yoksa dışarıdaki hava ısınır. Köşelere gerek yok.',
+        'It does not hold heat: with a fire inside this tile has to be a vacuum, or the air outside gets hot. The corners need none.',
+      ]);
     case 'wall':
       return info(both('Reinforced wall'), [
-        'Cam kullanma, ısıda kırılır. Borular duvarın altından geçer: önce boruları döşe.',
-        'Do not use windows, they break in the heat. The pipes go below the walls: lay them first.',
+        'Air alarm ve düğme duvara asılır, bu yüzden iki köşede birer duvar var. Odanın yanında zaten duvar varsa onu kullan.',
+        'An air alarm and a button hang on walls, that is why there is one at two corners. If there is a wall next to the chamber anyway, use that.',
       ]);
     default:
       return info(both('Reinforced floor'), [
@@ -309,6 +333,7 @@ export function runSteps(stage) {
   if (stage.gas === 'mix') return mixSteps(stage);
   if (stage.gas === 'tritium') return burnSteps(stage);
   const ghetto = isGhetto(stage.rig);
+  const ring = isRing(stage.rig);
   const gas = nameOf(stage.gas);
   const [first, ...rest] = stage.fill;
   const [a, b] = first.gases.map(nameOf);
@@ -320,8 +345,8 @@ export function runSteps(stage) {
           `Have the reactor canister on. Open the valve, mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Close the valve and turn the mixer off when the reactor is at ${first.kpa} kPa.`,
         ]
       : [
-          `Mixer: ${a} %${first.percent[0]}, ${b} %${first.percent[1]}, ${first.kpa} kPa. Tank ${first.kpa} kPa olunca mixer'ı kapat.`,
-          `Mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Turn the mixer off when the tank is at ${first.kpa} kPa.`,
+          `${ring ? 'Vana açık; injector, scrubber\'lar ve ürün pompası kapalı. ' : ''}Mixer: ${a} %${first.percent[0]}, ${b} %${first.percent[1]}, ${first.kpa} kPa. Meter ${first.kpa} kPa gösterince mixer'ı kapat.`,
+          `${ring ? 'Valve open; injector, scrubbers and product pump off. ' : ''}Mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Turn the mixer off when the meter shows ${first.kpa} kPa.`,
         ],
   );
   for (const { gases, kpa } of rest)
@@ -329,14 +354,34 @@ export function runSteps(stage) {
       `${nameOf(gases[0])} pompasını ${kpa} kPa yap ve aç, ulaşınca kapat.`,
       `Set the ${nameOf(gases[0])} pump to ${kpa} kPa, turn it on, and off again once it is there.`,
     ]);
+  if (stage.goesRound)
+    steps.push([
+      'Injector: 200 L/s, aç. Air alarm\'dan scrubber\'ları Siphon ve Expanded range yap: gaz artık oda ile thermomachine arasında döner.',
+      'Injector: 200 L/s, turn it on. At the air alarm set the scrubbers to siphon and expanded range: the gas goes round between the chamber and the thermomachine now.',
+    ]);
   stage.phases.forEach((phase, i) => {
-    const kelvin = stage.heat[i] === undefined ? '' : n(stage.heat[i]);
+    const kelvin = stage.heat[i] ? n(stage.heat[i]) : '';
     const [tr, en] = over(stage, phase);
     const hot = n(stage.maxTemperature);
     if (phase === 'light')
       steps.push([
         `Thermomachine: ${kelvin} K, aç. Yaklaşık ${tr} sonra tritium kendiliğinden alev alır.`,
         `Thermomachine: ${kelvin} K, turn it on. The tritium lights by itself after about ${en}.`,
+      ]);
+    else if (phase === 'spark')
+      steps.push([
+        'Düğmeyle igniter\'ı aç, oda alev alınca kapat.',
+        'Turn the igniter on with the button, and off once the chamber burns.',
+      ]);
+    else if (phase === 'burn' && ring)
+      steps.push([
+        `Thermomachine kapalı kalsın. Gaz ${hot} K'e kadar çıkar ve yaklaşık ${tr} içinde Nitrium olur.`,
+        `Leave the thermomachine off. The gas gets up to ${hot} K and turns into Nitrium in about ${en}.`,
+      ]);
+    else if (phase === 'blow')
+      steps.push([
+        `${stage.goesRound ? 'Scrubber\'ları kapat, injector açık kalsın' : 'Injector: 200 L/s, aç'}. Meter 0 kPa'ya inince (yaklaşık ${tr}) vanayı kapat.`,
+        `${stage.goesRound ? 'Turn the scrubbers off, leave the injector on' : 'Injector: 200 L/s, turn it on'}. Close the valve when the meter is down to 0 kPa (about ${en}).`,
       ]);
     else if (phase === 'burn')
       steps.push([
@@ -350,8 +395,8 @@ export function runSteps(stage) {
       ]);
     else if (phase !== 'empty')
       steps.push([
-        `Thermomachine: ${kelvin} K, aç. Yaklaşık ${tr} sonra analyzer'da ${gas} artmıyorsa bitmiştir.`,
-        `Thermomachine: ${kelvin} K, turn it on. It is done when the analyzer shows no more new ${gas}, after about ${en}.`,
+        `Thermomachine: ${kelvin} K, aç ve yaklaşık ${tr} bekle. ${ring && !stage.goesRound ? 'Gaz borularda kalsın, henüz odaya basma. ' : ''}Analyzer'da ${n(stage.made / stage.batches)} mol ${gas} görünce bitmiştir.`,
+        `Thermomachine: ${kelvin} K, turn it on and wait for about ${en}. ${ring && !stage.goesRound ? 'Keep the gas in the pipes, not in the chamber yet. ' : ''}It is done when the analyzer shows ${n(stage.made / stage.batches)} mol of ${gas}.`,
       ]);
   });
   const [tr, en] = over(stage, 'empty');
@@ -364,6 +409,17 @@ export function runSteps(stage) {
       [
         `${gas} scrubber'larını tek tek boşaltma connector'ına taşı, yönlerini dışarı çevir, canister'a boşalt.`,
         `Carry the ${gas} scrubbers to the unload connector one by one, switch their direction to out and empty them into the canister.`,
+      ],
+    );
+  else if (ring)
+    steps.push(
+      [
+        `Thermomachine: 293 K. Scrubber'lar: Scrubbing, sadece ${gas}, Expanded range. Ürün pompası: ${MIXER_LIMIT} kPa, aç. ${tr} sonra ${gas} canister'dadır.`,
+        `Thermomachine: 293 K. Scrubbers: scrubbing, only ${gas}, expanded range. Product pump: ${MIXER_LIMIT} kPa, turn it on. The ${gas} is in the canister after ${en}.`,
+      ],
+      [
+        'Ürün canister\'ını artık canister\'ıyla değiştir, scrubber\'ları Siphon yap. Air alarm 0 kPa gösterince oda sıradaki gaz için boş.',
+        'Swap the product canister for the leftover canister and set the scrubbers to siphon. The chamber is ready for the next gas when the air alarm shows 0 kPa.',
       ],
     );
   else
@@ -387,8 +443,8 @@ function burnSteps(stage) {
   if (isChamber(stage.rig)) {
     steps.push(
       [
-        `Air alarm'dan scrubber'ları aç, Expanded range yap ve gazlarını seç: ${stage.rig === 'burn9' ? 'yeşil hattaki 5\'i sadece Tritium, kırmızı hatlardaki 2\'si Water Vapor + Carbon Dioxide' : 'ikisi de sadece Tritium'}.`,
-        `At the air alarm turn the scrubbers on, set expanded range and select their gases: ${stage.rig === 'burn9' ? 'the 5 on the green line only Tritium, the 2 on the red lines Water Vapor + Carbon Dioxide' : 'both only Tritium'}.`,
+        `${isRing(stage.rig) ? 'Vanayı kapat. ' : ''}Air alarm'dan scrubber'ları aç, Expanded range yap ve gazlarını seç: ${stage.rig === 'burn9' ? 'sarı hattaki 5\'i sadece Tritium, kırmızı hatlardaki 2\'si Water Vapor + Carbon Dioxide' : 'ikisi de sadece Tritium'}.`,
+        `${isRing(stage.rig) ? 'Close the valve. ' : ''}At the air alarm turn the scrubbers on, set expanded range and select their gases: ${stage.rig === 'burn9' ? 'the 5 on the yellow line only Tritium, the 2 on the red lines Water Vapor + Carbon Dioxide' : 'both only Tritium'}.`,
       ],
       [
         `Bütün thermomachine'ler 293 K ve açık, ürün pompası ${MIXER_LIMIT} kPa ve açık.`,
@@ -403,8 +459,8 @@ function burnSteps(stage) {
         `Mixer: Oxygen ${o2}%, Plasma ${plasma}%. Injector: ${flow.rate} L/s, turn it on. Turn the igniter on.`,
       ],
       [
-        'Borudaki oksijen bitene kadar bir dakika sürebilir. Sıcaklık 1600 K\'i geçince igniter\'ı kapat.',
-        'It can take a minute until the oxygen in the pipe is used up. Turn the igniter off above 1600 K.',
+        'Borudaki oksijen bitene kadar bir dakika sürebilir. Yanarken radyasyon yayar: en az 6 karo uzakta dur ya da radiation suit giy. Sıcaklık 1600 K\'i geçince igniter\'ı kapat.',
+        'It can take a minute until the oxygen in the pipe is used up. The fire gives off radiation: stay 6 tiles away or wear a radiation suit. Turn the igniter off above 1600 K.',
       ],
     );
   } else {
@@ -449,8 +505,8 @@ function burnSteps(stage) {
   steps.push(
     isChamber(stage.rig)
       ? [
-          'Bitince önce injector\'ı kapat, sonra alev sönünceye kadar scrubber\'ları açık bırak.',
-          'To stop, turn the injector off first and leave the scrubbers on until the fire is out.',
+          'Bitince önce injector\'ı kapat, sonra alev sönünceye kadar scrubber\'ları açık bırak. Kalanı Siphon ile boş canister\'lara çek.',
+          'To stop, turn the injector off first and leave the scrubbers on until the fire is out. Then siphon the rest into empty canisters.',
         ]
       : [
           'Bitince volume pump\'ı kapat, Tritium scrubber\'larını canister\'a boşalt. Borudaki oksijeni üçüncü scrubber ile al.',
@@ -493,10 +549,10 @@ function mixSteps(stage) {
 export function rigsOf(design) {
   const rigs = new Map();
   for (const stage of design.stages) {
-    // The station for a gas in the pro setup is used for nothing else.
+    // The line for a gas in the pro setup is used for nothing else.
     const id = drawingOf(stage.rig);
     const key =
-      design.setup === 'pro' && id.startsWith('station') ? `${id}:${stage.gas}` : id;
+      design.setup === 'pro' && isLine(id) ? `${id}:${stage.gas}` : id;
     if (!rigs.has(key)) rigs.set(key, { id, layout: layoutFor(id), stages: [] });
     rigs.get(key).stages.push(stage);
   }
@@ -513,6 +569,7 @@ const FITTINGS = {
   valve: both('Manual valve'),
   scrubber: both('Vent scrubber'),
   injector: both('Air injector'),
+  meter: both('Gas meter'),
 };
 const FITTING_ART = {
   pipe: 'pipe12',
@@ -524,6 +581,7 @@ const FITTING_ART = {
   valve: 'valve1',
   scrubber: 'scrubber0',
   injector: 'injector2',
+  meter: 'meter',
 };
 
 const STOCK_PARTS = {
@@ -554,10 +612,13 @@ export function shopping(design) {
     (sum, stage) => sum + 2 * (stage.exhaust ?? 0),
     0,
   );
+  // What is left in a chamber goes into canisters, every line has one for it.
+  const left = design.stages.reduce((sum, stage) => sum + (stage.left ?? 0), 0);
   const wastes =
-    design.setup === 'pro'
-      ? rigs.filter(({ id }) => id.startsWith('station')).length
-      : 1;
+    design.setup === 'ghetto'
+      ? 1
+      : rigs.filter(({ id }) => isLine(id)).length +
+        (left ? canisters(left) : 0);
   const empty =
     products + exhaust + wastes + (design.setup === 'ghetto' ? 1 : 0);
   const list = [];
@@ -589,13 +650,17 @@ export function shopping(design) {
     'Machine frame + Portable Pipe Scrubber board + RPD\'den 1 gas filter.',
     'Machine frame + Portable Pipe Scrubber board + 1 gas filter from the RPD.',
   ]);
-  put('tank', both('Large Gas Tank'), count.tank, [
-    '4 plasteel ile frame, wrench, 12 iron ile kapla, welder.',
-    'Frame of 4 plasteel, wrench, 12 iron on it, welder.',
+  put('projector', both('ATMOS holofan projector'), Math.ceil((count.holofan ?? 0) / 6), [
+    `Her atmos dolabında 1 tane var, protolathe de yapar. Biri 6 holofan tutar, ${count.holofan} gerekiyor.`,
+    `There is 1 in every atmospherics locker, a protolathe makes more. Each keeps 6 holofans, you need ${count.holofan}.`,
+  ]);
+  put('portable_pump', both('Portable Air Pump'), count.holofan ? 1 : 0, [
+    'Holofan\'ın durduğu karoların havasını çekmek için.',
+    'To suck the air off the tiles that the holofans stand on.',
   ]);
   put('wall0', both('Reinforced wall'), count.wall, [
-    'Girder (2 iron), üstüne 2 plasteel.',
-    'A girder (2 iron) and 2 plasteel on it.',
+    'Alarm ve düğme için. Girder (2 iron), üstüne 2 plasteel.',
+    'For the alarm and the button. A girder (2 iron) and 2 plasteel on it.',
   ]);
   put('engine', both('Reinforced floor'), count.floor, [
     'Plating üstüne 2 rods.',
@@ -632,11 +697,10 @@ export function shopping(design) {
     tools,
     iron:
       10 * empty +
-      12 * (count.tank ?? 0) +
       2 * (count.wall ?? 0) +
       5 * ((count.thermo ?? 0) + (count.pipe_scrubber ?? 0) + (count.igniter ?? 0)) +
       (count.alarm ? 2 + 1 + 1 : 0),
-    plasteel: 4 * (count.tank ?? 0) + 2 * (count.wall ?? 0),
+    plasteel: 2 * (count.wall ?? 0),
   };
 }
 
@@ -647,48 +711,54 @@ export function buildSteps(design) {
     'Zemini crowbar ile aç: borular ve connector\'lar plating üstüne gelir. Boruları RPD ile haritadaki gibi döşe ve her hattı haritadaki rengine boya, yoksa yan yana duran hatlar birleşir.',
     'Pry the floor tiles up with a crowbar: pipes and connectors go on plating. Lay the pipes with the RPD like on the map and give every line its colour, or lines next to each other join.',
   ]);
-  const stations = rigs.filter(({ id }) => id.startsWith('station'));
-  if (stations.length) {
-    const sizes = stations
+  const lines = rigs.filter(({ id }) => isLine(id));
+  if (lines.length) {
+    const sizes = lines
       .map(
         ({ layout, stages }) =>
           `${stages.map((stage) => nameOf(stage.gas)).join(', ')} ${layout.w}×${layout.h}`,
       )
       .join('; ');
-    steps.push(
-      [
-        `Tank istasyonları için yer ayır (${sizes} karo). Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le.`,
-        `Find room for the tank stations (${sizes} tiles). Turn mixers, pumps and filters like on the map and wrench them all down.`,
-      ],
-      [
-        "Tankları kur, wrench ile boruya, mixer'a, thermomachine'e ve filter'a bakan kenarlarında port aç.",
-        'Build the tanks and open a port with a wrench on every side that faces a pipe, a mixer, the thermomachine or the filter.',
-      ],
-    );
+    steps.push([
+      `Mor hatlar için yer ayır (${sizes} karo). Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le. Her hatta thermomachine'in yanındaki connector'a boş bir canister tak: reaksiyon onun içinde olur.`,
+      `Find room for the purple lines (${sizes} tiles). Turn mixers, pumps and filters like on the map and wrench them all down. Every line gets an empty canister on the connector next to the thermomachine: the reaction happens in there.`,
+    ]);
   }
   for (const { id, layout, stages } of rigs) {
-    if (id.startsWith('station')) continue;
+    if (isLine(id)) continue;
     const [tr, en] = rigName(id, stages);
     const say = (a, b) => steps.push([`${tr}: ${a}`, `${en}: ${b}`]);
     say(
       `${layout.w}×${layout.h} karo yer ayır. Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le.`,
       `find room for ${layout.w}×${layout.h} tiles. Turn mixers, pumps and filters like on the map and wrench them all down.`,
     );
-    if (isChamber(id))
+    if (isChamber(id)) {
+      const fans = layout.items.filter(({ kind }) => kind === 'holofan').length;
+      say(
+        'injector\'ı ve scrubber\'ları plating üstüne koy, sonra oda karolarını rods ile reinforced floor yap. Igniter ile air sensor aynı karoda durur.',
+        'place the injector and the scrubbers on the plating, then make the chamber tiles reinforced floor with rods. The igniter and the air sensor share a tile.',
+      );
       steps.push(
-        [
-          'Injector\'ı ve scrubber\'ları plating üstüne koy, sonra oda karolarını rods ile reinforced floor yap. Igniter ile air sensor\'ı ortadaki karoya kur.',
-          'Place the injector and the scrubbers on the plating, then make the chamber tiles reinforced floor with rods. The igniter and the air sensor go on the middle tile.',
-        ],
         [
           'Multitool: igniter\'a ve düğmeye aynı ID\'yi ver. Air sensor\'a, sonra kilidi açık air alarm\'a tıkla.',
           'Multitool: give the igniter and the switch the same ID. Click the air sensor and then the unlocked air alarm.',
         ],
         [
-          'Odayı reinforced wall ile tamamen kapat. Pencere ve kapı koyma.',
-          'Close the chamber with reinforced walls on all sides. No windows, no doors.',
+          `Odanın çevresine haritadaki gibi ${fans} holofan koy (${Math.ceil(fans / 6)} projektör). Projektörü güvenli bir yere bırak: elindeyken sol tıklarsan bütün holofan'lar silinir.`,
+          `Put ${fans} holofans around the chamber like on the map (${Math.ceil(fans / 6)} projectors). Leave the projector in a safe place: a left click with it in your hand clears all of its holofans.`,
         ],
       );
+      // Only a fire gets hot enough for the heat to go through.
+      if (stages.some((stage) => stage.flow || stage.phases?.includes('spark')))
+        steps.push([
+          'Portable Air Pump\'ı sırayla her holofan karosuna çek, In yönünde 0 kPa olana kadar çalıştır (2533 kPa\'da dolar, uzakta boşalt). Holofan ısıyı geçirir, vakum geçirmez. Bunu atlarsan ateş bütün odayı ısıtır.',
+          'Drag a Portable Air Pump onto every holofan tile in turn and run it inwards until there are 0 kPa (it is full at 2533 kPa, empty it far away). A holofan lets heat through, a vacuum does not. Without this the fire heats the whole room.',
+        ]);
+      steps.push([
+        'Son olarak odanın havasını çek: scrubber\'lar Siphon, ürün pompası açık, boş canister takılı, air alarm 0 kPa gösterene kadar.',
+        'Last, suck the air out of the chamber: scrubbers on siphon, product pump on, an empty canister on its connector, until the air alarm shows 0 kPa.',
+      ]);
+    }
     if (id === 'ghetto')
       say(
         'reaktör için boş bir canister ve üç Portable Pipe Scrubber\'ı connector\'larına wrench\'le. Dördüncü boş connector boşaltma içindir.',

@@ -2486,7 +2486,6 @@ const PORTS = {
   valve: ({ dir }) => [back(dir), dir],
   mixer: ({ dir }) => [back(dir), right(dir), dir],
   filter: ({ dir }) => [back(dir), right(dir), dir],
-  tank: () => [NORTH, EAST, SOUTH, WEST],
 };
 const portsOf = (item) => PORTS[item.kind]?.(item) ?? [];
 
@@ -2515,18 +2514,23 @@ function feed() {
   ];
 }
 
-function room(left, top, w, h) {
+/**
+ * Open floor with ATMOS holofans around it. Gas only moves straight, so the corners stay open. The two posts are
+ * walls, because an air alarm and a button need one to hang on.
+ */
+function room(left, top, w, h, posts) {
   const items = [];
   for (let y = -1; y <= h; y++)
     for (let x = -1; x <= w; x++) {
-      const inside = x >= 0 && y >= 0 && x < w && y < h;
-      items.push({
-        kind: inside ? 'floor' : 'wall',
-        x: left + x,
-        y: top + y,
-      });
+      const [insideX, insideY] = [x >= 0 && x < w, y >= 0 && y < h];
+      if (insideX || insideY)
+        items.push({
+          kind: insideX && insideY ? 'floor' : 'holofan',
+          x: left + x,
+          y: top + y,
+        });
     }
-  return items;
+  return [...items, ...posts.map(([x, y]) => ({ kind: 'wall', x, y }))];
 }
 
 function ghetto() {
@@ -2547,35 +2551,48 @@ function ghetto() {
   };
 }
 
-/** Three tiles in a row: the injector between two scrubbers that both take the tritium out. */
-function burn3() {
+/**
+ * A chamber like the ones of a station: the injector on one side, the scrubbers next to it.
+ * An open valve makes a ring of it: scrubbers, thermomachine, injector.
+ */
+function chamber(rows, docks) {
+  // In the middle row the scrubbers reach every tile.
+  const low = rows > 1 ? 5 : 4;
+  // The first row is only for canister C and D.
+  const up = docks > 2 ? 0 : 1;
+  const items = [
+      ...room(4, 4, 3, rows, [
+        [3, 3],
+        [7, 3],
+      ]),
+      dock('A', 0, 2, EAST),
+      at('mixer', 1, 2, EAST),
+      dock('B', 1, 3, NORTH),
+      ...Array.from({ length: docks - 2 }, (_, i) => [
+        dock('CD'[i], 2 + i, 0, SOUTH),
+        at('pump', 2 + i, 1, SOUTH, { job: 'CD'[i] }),
+      ]).flat(),
+      ...pipe('main', [2, 2], [3, 2], [4, 2], [4, 1], [4, 3]),
+      at('meter', 4, 2),
+      at('injector', 4, 4, NORTH),
+      at('igniter', 5, 4),
+      at('sensor', 5, 4),
+      at('alarm', 3, 3),
+      at('switch', 7, 3),
+      ...[5, 6].flatMap((x) => [
+        at('scrubber', x, low, NORTH, { job: 'product' }),
+        ...pipe('product', [x, 2], [x, 3], ...(rows > 1 ? [[x, 4]] : [])),
+      ]),
+      ...pipe('product', [6, 1]),
+      at('valve', 5, 1, WEST, { job: 'ring' }),
+      at('thermo', 7, 1, WEST),
+      at('pump', 7, 2, EAST, { job: 'product' }),
+      dock('product', 8, 2, WEST),
+  ];
   return {
     w: 9,
-    h: 5,
-    items: [
-      ...room(4, 1, 3, 1),
-      dock('A', 3, 3, EAST),
-      at('mixer', 4, 3, EAST),
-      dock('B', 4, 4, NORTH),
-      ...pipe('main', [5, 3], [5, 2]),
-      at('injector', 5, 1, SOUTH),
-      at('igniter', 5, 1),
-      at('sensor', 5, 1),
-      at('alarm', 4, 2),
-      at('switch', 6, 2),
-      at('scrubber', 4, 1, WEST, { job: 'product' }),
-      at('scrubber', 6, 1, EAST, { job: 'product' }),
-      ...pipe(
-        'product',
-        ...[2, 3].map((x) => [x, 1]),
-        ...[2, 3, 4, 5, 6, 7, 8].map((x) => [x, 0]),
-        [8, 1],
-        [7, 1],
-      ),
-      at('thermo', 1, 0, EAST, { job: 'product' }),
-      at('pump', 1, 1, WEST, { job: 'product' }),
-      dock('product', 0, 1, EAST),
-    ],
+    h: rows + 5 - up,
+    items: items.map((item) => ({ ...item, y: item.y - up })),
   };
 }
 
@@ -2593,7 +2610,10 @@ function burn9() {
     [5, 4, SOUTH],
   ];
   const items = [
-      ...room(3, 2, 3, 3),
+      ...room(3, 2, 3, 3, [
+        [2, 5],
+        [6, 5],
+      ]),
       dock('A', 2, 8, EAST),
       at('mixer', 3, 8, EAST),
       dock('B', 3, 9, NORTH),
@@ -2632,28 +2652,28 @@ function burn9() {
   return { w: 5, h: 10, items: items.map((item) => ({ ...item, x: item.x - 2 })) };
 }
 
-/** `docks`: how many gases go in, `tanks`: pressure tanks in a row share their gas. */
-function station(docks, tanks) {
+/** A purple line like the ones of a station: canisters on it, a thermomachine and a filter at the end. */
+function line(docks) {
   const extra = Math.max(0, docks - 2);
   const x = 2 + extra;
-  const end = x + tanks;
   return {
-    w: end + 2,
-    h: extra ? 4 : 3,
+    w: x + 4,
+    h: 4,
     items: [
       dock('A', 0, 1, EAST),
       at('mixer', 1, 1, EAST),
       dock('B', 1, 2, NORTH),
       ...Array.from({ length: extra }, (_, i) => [
-        ...pipe('main', [2 + i, 1]),
         at('pump', 2 + i, 2, NORTH, { job: 'CD'[i] }),
         dock('CD'[i], 2 + i, 3, NORTH),
       ]).flat(),
-      ...Array.from({ length: tanks }, (_, i) => at('tank', x + i, 1)),
+      ...pipe('main', ...Array.from({ length: extra + 2 }, (_, i) => [2 + i, 1])),
+      at('meter', 2, 1),
       at('thermo', x, 0, SOUTH),
-      at('filter', end, 1, EAST),
-      dock('product', end, 2, NORTH),
-      dock('waste', end + 1, 1, WEST),
+      at('connector', x + 1, 0, SOUTH, { holds: 'reactor' }),
+      at('filter', x + 2, 1, EAST),
+      dock('product', x + 2, 2, NORTH),
+      dock('waste', x + 3, 1, WEST),
     ],
   };
 }
@@ -2676,9 +2696,9 @@ function mixing(gases) {
 
 const layoutOf = {
   ghetto,
-  burn3,
+  chamber,
   burn9,
-  station,
+  line,
   mixing,
 };
 
@@ -2701,18 +2721,19 @@ function joined(layout, item, dir) {
 const armsOf = (layout, item) =>
   [NORTH, EAST, SOUTH, WEST].filter((dir) => joined(layout, item, dir).length);
 
-/** Everything on the net around `start`: { arms, ports: [[item, dir], ...] } */
-function netOf(layout, start, first) {
+/** Everything on the net around `start`: { arms, ports: [[item, dir], ...] }. `open`: valves are open. */
+function netOf(layout, start, first, open = false) {
   const seen = new Set();
   const found = { arms: 0, ports: [] };
   const visit = (item, dir) => {
-    const passes = item.kind === 'pipe' || item.kind === 'tank';
+    const passes = item.kind === 'pipe' || (open && item.kind === 'valve');
     const key = `${layout.items.indexOf(item)}:${passes ? '' : dir}`;
     if (seen.has(key)) return;
     seen.add(key);
     if (item.kind === 'pipe') found.arms += armsOf(layout, item).length;
-    else found.ports.push([item, dir]);
-    const ways = passes ? [0, 1, 2, 3] : [dir];
+    else if (!passes) found.ports.push([item, dir]);
+    const ways =
+      item.kind === 'pipe' ? [0, 1, 2, 3] : passes ? portsOf(item) : [dir];
     for (const way of ways)
       for (const other of joined(layout, item, way)) visit(other, back(way));
   };
@@ -2723,10 +2744,12 @@ function netOf(layout, start, first) {
 // The three setups, played in half second ticks with the devices that stand in them.
 //
 //   ghetto  one canister is the reactor, Portable Pipe Scrubbers take the gas out of its pipe
-//   expert  a sealed chamber of three tiles with a passive vent and two scrubbers in the floor
-//   pro     a 3x3 burn chamber and a pressure tank station for every other gas, all at the same time
+//   expert  one sealed chamber of three tiles for everything. An open valve makes a ring of its pipes:
+//           the scrubber sucks the gas in, a thermomachine cools or heats it, the injector blows it back
+//   pro     a 3x3 burn chamber, a 3x3 chamber with such a ring for BZ and a line with a thermomachine for
+//           every other gas, all at the same time
 //
-// Rewritten from datum_pipeline.dm, passive_vent.dm, vent_scrubber.dm, pipe_scrubber.dm, filter.dm, thermomachine.dm
+// Rewritten from datum_pipeline.dm, outlet_injector.dm, vent_scrubber.dm, pipe_scrubber.dm, filter.dm, thermomachine.dm
 // and the heat that a floor takes in LINDA_turf_tile.dm.
 
 const GAS_R = D.R_IDEAL_GAS_EQUATION;
@@ -2741,6 +2764,8 @@ const ARM = D.UNARY_PIPE_VOLUME;
 const CANISTER = 2000;
 const IGNITER_TICKS = 4;
 const SCRUBBER_LIMIT = 25 * D.ONE_ATMOSPHERE;
+/** A scrubber in the floor stops at this pressure in its pipe. */
+const INTAKE_LIMIT = 50 * D.ONE_ATMOSPHERE;
 /** The least a scrubber in the floor takes of a gas. */
 const LEAST = 0.01;
 const MIXER_LIMIT = D.MAX_OUTPUT_PRESSURE;
@@ -2818,6 +2843,14 @@ const PARTS = {
     // Everything leaves the tank: the product to the side, the rest straight on.
     state.took(take(mix, 1), mix.temperature);
   },
+  /** Everything in the port of the injector goes into the room, whatever the pressure is. */
+  injector(mix, part, set, state) {
+    if (set.inject) state.inject(take(mix, 1), mix.temperature);
+  },
+  intake(mix, part, set, state) {
+    if (set.siphon) state.siphon(mix, part.at);
+    react(mix);
+  },
   feed(mix, part, set, state) {
     if (!set.feed || state.pressure >= VOLUME_PUMP_LIMIT) return;
     pour(mix, set.feed, ROOM);
@@ -2871,15 +2904,16 @@ function shareTiles(tiles, neighbors) {
 const BUILDS = {
   ghetto: () => layoutOf.ghetto(),
   ghettoBurn: () => layoutOf.ghetto(),
-  burn3: () => layoutOf.burn3(),
+  chamber3: () => layoutOf.chamber(1, 4),
+  chamber9: () => layoutOf.chamber(3, 2),
   burn9: () => layoutOf.burn9(),
 };
-/** `station4x1`: four gases go into one pressure tank. */
+/** `line3`: a line for three gases. */
 const layoutFor = (id) => {
   const [, gases] = id.match(/^mixing(\d)$/) ?? [];
   if (gases) return layoutOf.mixing(Number(gases));
-  const [, docks, tanks] = id.match(/^station(\d)x(\d)$/) ?? [];
-  return docks ? layoutOf.station(Number(docks), Number(tanks)) : BUILDS[id]();
+  const [, docks] = id.match(/^line(\d)$/) ?? [];
+  return docks ? layoutOf.line(Number(docks)) : BUILDS[id]();
 };
 
 function buildRig(id) {
@@ -2887,18 +2921,21 @@ function buildRig(id) {
   const has = (wanted) => layout.items.find(({ kind }) => kind === wanted);
   // The pipe that the thermomachine or the injector of the reaction is on.
   const heart = has('injector') ?? layout.items.find(({ kind, job }) => kind === 'thermo' && !job);
-  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0]);
+  const ring = layout.items.some(({ job }) => job === 'ring');
+  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0], ring);
   const parts = [{ kind: 'pipe', volume: arms * ARM }];
   const add = (kind, volume, more) => parts.push({ kind, volume, ...more });
-  for (const [{ kind, holds, job }] of ports) {
-    if (kind === 'tank') add('vessel', D.CELL_VOLUME);
-    else if (holds === 'reactor') {
-      if (id === 'ghetto') add('vessel', CANISTER);
+  const scrubbing = layout.items.filter(({ kind }) => kind === 'scrubber');
+  for (const [item] of ports) {
+    const { kind, holds, job } = item;
+    if (holds === 'reactor') {
+      if (id !== 'ghettoBurn') add('vessel', CANISTER);
     } else if (holds === 'scrubber') add('scrubber', PORT, { job });
     else if (kind === 'connector') continue;
     else if (kind === 'volume') add('feed', PORT);
     else if (kind === 'thermo') add(kind, PORT);
-    else if (kind === 'filter') add(kind, PORT);
+    else if (kind === 'filter' || kind === 'injector') add(kind, PORT);
+    else if (kind === 'scrubber') add('intake', PORT, { at: scrubbing.indexOf(item) });
     else add('port', kind === 'mixer' ? MIXER_PORT : PORT);
   }
   const floor = layout.items.filter(({ kind }) => kind === 'floor');
@@ -2915,7 +2952,24 @@ function buildRig(id) {
   const places = parts.map(({ volume }) => volume);
   if (room) places.push(D.CELL_VOLUME);
   const volume = floor.length ? floor.length * D.CELL_VOLUME : net;
-  return { id, layout, parts, room, net, volume, biggest: Math.max(...places) / volume };
+  // The gas goes round between the room and the pipes, that is why a tile never has its full share.
+  let share = Math.max(...places) / volume;
+  const still = ring && Math.max(...parts.map(({ volume: v }) => v)) / net;
+  if (ring) {
+    const near = room.scrubbers.reduce(
+      (sum, [i]) =>
+        sum +
+        floor.filter(
+          ({ x, y }) =>
+            Math.abs(x - floor[i].x) < 2 && Math.abs(y - floor[i].y) < 2,
+        ).length,
+      0,
+    );
+    const into = ((PORT / D.CELL_VOLUME) * near) / floor.length;
+    const out = PORT / net;
+    share = out / (into + out) / floor.length;
+  }
+  return { id, layout, parts, room, ring, net, volume, biggest: share, still };
 }
 
 const built = new Map();
@@ -2925,20 +2979,26 @@ function rigOf(id) {
 }
 /** The biggest share of the gas that is in one place. Reactions count their least moles there. */
 const biggest = (id) => rigOf(id).biggest;
+/** The same while the gas stays in the pipes of a ring. */
+const biggestInPipes = (id) => rigOf(id).still || biggest(id);
 
 /**
  * Plays a rig that was filled at room temperature. `phases` are what the player does one after another:
- * { heat, feed, scrub, until(state) }, a phase ends when `until` is true or after `ticks`.
+ * { heat, feed, scrub, inject, siphon, until(state) }, a phase ends when `until` is true or after `ticks`.
+ * A rig with a ring is filled through its pipes, any other chamber right away.
  */
 function playRig(id, fill, phases, tier = 1) {
-  const { room, net: netVolume, parts: shapes } = rigOf(id);
+  const { room, ring, net: netVolume, parts: shapes } = rigOf(id);
   const parts = shapes.map((part) => ({
     ...part,
     tank: createMix({}, ROOM, CANISTER),
   }));
-  let net = createMix(room ? {} : fill, ROOM, netVolume);
+  const piped = !room || (ring && !phases[0].feed);
+  let net = createMix(piped ? fill : {}, ROOM, netVolume);
   const tiles = room
-    ? room.floor.map(() => createMix(scale(fill, 1 / room.floor.length), ROOM))
+    ? room.floor.map(() =>
+        createMix(piped ? {} : scale(fill, 1 / room.floor.length), ROOM),
+      )
     : [];
   const reach = (i, far) =>
     tiles.flatMap((_, j) => {
@@ -2972,11 +3032,23 @@ function playRig(id, fill, phases, tier = 1) {
       for (const gas in moles)
         this.used[gas] = (this.used[gas] ?? 0) + moles[gas];
     },
+    inject(moles, temperature) {
+      pour(tiles[room.middle], moles, temperature);
+    },
+    /** A scrubber that takes everything. */
+    siphon(mix, which) {
+      if (pressure(mix) >= INTAKE_LIMIT) return;
+      for (const i of scrubbers[which].covers)
+        pour(mix, take(tiles[i], PORT / D.CELL_VOLUME), tiles[i].temperature);
+    },
     inside: (gas) =>
       tiles.reduce(
         (sum, tile) => sum + (tile.moles[gas] ?? 0),
         net.moles[gas] ?? 0,
       ),
+    /** Without what is left in the pipes. */
+    inRoom: (gas) =>
+      tiles.reduce((sum, tile) => sum + (tile.moles[gas] ?? 0), 0),
     made(gas) {
       return this.inside(gas) + (this.out[gas] ?? 0);
     },
@@ -2985,6 +3057,7 @@ function playRig(id, fill, phases, tier = 1) {
   const measure = () => {
     state.main = room ? tiles[room.middle] : net;
     state.temperature = state.main.temperature;
+    state.net = net;
     state.pressure = pressure(net);
     const now = Math.max(pressure(state.main), state.pressure);
     state.maxTemperature = Math.max(state.maxTemperature, state.temperature);
@@ -3062,12 +3135,12 @@ const REACTION = DATA.reactions;
 const totalOf = (moles) => Object.values(moles).reduce((a, b) => a + b, 0);
 
 /** What `id` needs so that the biggest part of the rig still has enough for the reaction. */
-const least = (rig, gas, reaction) =>
-  Math.max(1, (REACTION[reaction].needs[gas] * 1.05) / biggest(rig));
+const least = (rig, gas, reaction, share = biggest(rig)) =>
+  Math.max(1, (REACTION[reaction].needs[gas] * 1.05) / share);
 
 const PATIENCE = 240;
-/** Ticks without another 0.1% of the product mean that the reaction is over. */
-function settled(gas) {
+/** It is over with enough of the product, or after some ticks without another 0.1% of it. */
+function settled(gas, enough, waited) {
   let best = 0;
   let since = 0;
   return (state) => {
@@ -3076,18 +3149,21 @@ function settled(gas) {
       best = made;
       since = state.ticks;
     }
-    return best > 0 && state.ticks - since > PATIENCE;
+    if (made >= enough) return true;
+    if (best === 0 || state.ticks - since <= PATIENCE) return false;
+    waited();
+    return true;
   };
 }
 
 /**
  * docks(want, rig): the gases for canister A, B, C and D and their moles.
- * phases(...): what the player does after filling. The last one takes the product out.
+ * phases(ring): what the player does after filling. The product is taken out after the last one.
+ * still: in a chamber the gas stays in the pipes until it is done.
  */
 const RECIPES = {
   bz: {
     tier: 1,
-    tanks: 3,
     docks: (want, rig) => [
       ['n2o', 0.4 * want + least(rig, 'n2o', 'bzformation')],
       ['plasma', 0.8 * want + least(rig, 'plasma', 'bzformation')],
@@ -3095,6 +3171,7 @@ const RECIPES = {
     phases: () => [{ id: 'cool', heat: 1 }],
   },
   pluoxium: {
+    still: true,
     tier: 1,
     // The gases react while they are filled in. Oxygen comes last, too much of it does no harm.
     docks: (want) => [
@@ -3106,14 +3183,18 @@ const RECIPES = {
   },
   hypernoblium: {
     tier: 3,
+    // Only the thin pipes get below 15 K fast enough.
+    still: true,
     docks(want, rig) {
+      const share = biggestInPipes(rig);
       const bz = 2 * want;
       // Every mole made uses 5t/(t+bz) tritium.
-      const end = least(rig, 'tritium', 'nobformation');
+      const end = least(rig, 'tritium', 'nobformation', share);
       let start = end;
       while (start - end + bz * Math.log(start / end) < 5 * want) start += 0.5;
       return [
-        ['n2', 10 * want + least(rig, 'n2', 'nobformation')],
+        // More nitrogen carries the heat away faster.
+        ['n2', 10 * want + 200 + least(rig, 'n2', 'nobformation', share)],
         ['tritium', start * 1.03],
         ['bz', bz],
       ];
@@ -3139,11 +3220,11 @@ const RECIPES = {
         ['o2', o2],
       ];
     },
-    phases: () => [
+    phases: (ring) => [
       {
-        id: 'light',
-        heat: 'max',
-        spark: true,
+        id: ring ? 'spark' : 'light',
+        heat: ring ? undefined : 'max',
+        spark: ring,
         ticks: 2400,
         until: (s) => s.temperature > 700,
       },
@@ -3152,6 +3233,7 @@ const RECIPES = {
     ],
   },
   freon: {
+    still: true,
     tier: 1,
     docks: (want) => [
       ['plasma', 0.6 * want * 1.02 + 1],
@@ -3161,6 +3243,7 @@ const RECIPES = {
     phases: () => [{ id: 'heat', heat: 573 }],
   },
   healium: {
+    still: true,
     tier: 1,
     docks: (want) => [
       ['freon', (2.75 / 3) * want * 1.01 + 1],
@@ -3170,7 +3253,9 @@ const RECIPES = {
   },
 };
 
-const molesPerKpa = (rig) => rigOf(rig).volume / (GAS_R * ROOM);
+/** A ring is filled in its pipes, for tritium the oxygen goes right into the chamber. */
+const molesPerKpa = (rig) => rigOf(rig).net / (GAS_R * ROOM);
+const molesInRoom = (rig) => rigOf(rig).volume / (GAS_R * ROOM);
 
 /** The pressures and percentages a player can type in, and the moles that come out of them. */
 function program(docks, rig) {
@@ -3197,16 +3282,36 @@ function program(docks, rig) {
   return { steps, fill, kpa };
 }
 
+/** What stays in a rig when the product is out. */
+const leftIn = ({ net, tiles }) =>
+  [net, ...tiles].reduce((sum, mix) => sum + totalMoles(mix), 0);
+
 function play(gas, rig, want, tier, extra) {
   const recipe = RECIPES[gas];
   const { steps, fill, kpa } = program(recipe.docks(want, rig, extra), rig);
   const others = Object.keys(DATA.gases).filter((id) => id !== gas);
-  const plan = recipe.phases();
+  const { ring } = rigOf(rig);
+  const plan = recipe.phases(ring);
+  let patience = 0;
+  const waited = () => {
+    patience = PATIENCE * TICK_SECONDS;
+  };
   const ends = plan.findLastIndex((phase) => !phase.until);
   const phases = plan.map((phase, i) => ({
     ...phase,
-    until: phase.until ?? (i === ends ? settled(gas) : undefined),
+    until: phase.until ?? (i === ends ? settled(gas, 1.1 * want, waited) : undefined),
+    inject: ring && !recipe.still,
+    siphon: ring && !recipe.still,
   }));
+  // The injector empties the pipes before the scrubber goes for the product.
+  if (ring)
+    phases.push({
+      id: 'blow',
+      heat: phases.at(-1).heat,
+      inject: true,
+      ticks: 600,
+      until: (s) => s.pressure < 0.5,
+    });
   const last = phases.at(-1);
   const state = playRig(
     rig,
@@ -3218,13 +3323,14 @@ function play(gas, rig, want, tier, extra) {
         heat: last.heat,
         scrub: { product: [gas], waste: others },
         ticks: 1200,
-        until: (s) => s.inside(gas) < 0.005 * want,
+        until: (s) =>
+          (ring ? s.inRoom(gas) : s.inside(gas)) < 0.005 * want,
       },
     ],
     tier,
   );
   // The patience of `settled` is not part of the recipe.
-  state.seconds[ends] = Math.max(1, state.seconds[ends] - PATIENCE * TICK_SECONDS);
+  state.seconds[ends] = Math.max(1, state.seconds[ends] - patience);
   return { state, steps, fill, kpa, phases };
 }
 
@@ -3232,6 +3338,8 @@ const FILL_SECONDS = 30;
 /** To carry a Portable Pipe Scrubber to the bench and back. */
 const CARRY_SECONDS = 30;
 const MIX_SECONDS = 120;
+/** To suck the leftovers out of a chamber into an empty canister. */
+const CLEAR_SECONDS = 60;
 /** The last port before a canister keeps its share of the product. */
 const KEPT = 2000 / (2000 + 200);
 /** A canister at the pressure of a mixer. */
@@ -3243,7 +3351,8 @@ function batch(gas, rig, want, tier) {
   const key = [gas, rig, want.toPrecision(5), tier].join();
   if (cache.has(key)) return cache.get(key);
   let ask = want;
-  let extra = 1;
+  // A chamber takes more heat to light all of its gas.
+  let extra = rigOf(rig).ring ? 1.6 : 1;
   let found = null;
   for (let tries = 0; tries < 12; tries++) {
     const run = play(gas, rig, ask, tier, extra);
@@ -3263,17 +3372,22 @@ function batch(gas, rig, want, tier) {
 }
 
 function stage(gas, setup, want, tier) {
-  const { docks, tanks = 1 } = RECIPES[gas];
+  const { docks } = RECIPES[gas];
   const rig = {
     ghetto: 'ghetto',
-    expert: 'station4x1',
-    pro: `station${docks(1, 'ghetto').length}x${tanks}`,
+    expert: 'chamber3',
+    // BZ likes a lot of room, everything else is fine in pipes.
+    pro: gas === 'bz' ? 'chamber9' : `line${docks(1, 'ghetto').length}`,
   }[setup];
   const parts = Math.max(tier, RECIPES[gas].tier);
   for (const batches of [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 32, 40, 50]) {
     const one = batch(gas, rig, want / batches, parts);
     if (!one) continue;
-    const seconds = [FILL_SECONDS, ...one.state.seconds];
+    const { ring } = rigOf(rig);
+    const seconds = [
+      FILL_SECONDS + (ring ? CLEAR_SECONDS : 0),
+      ...one.state.seconds,
+    ];
     return {
       gas,
       rig,
@@ -3291,6 +3405,8 @@ function stage(gas, setup, want, tier) {
       time: seconds.reduce((sum, s) => sum + s, 0) * batches,
       maxTemperature: one.state.maxTemperature,
       maxPressure: one.state.maxPressure,
+      left: ring ? leftIn(one.state) * batches : 0,
+      goesRound: ring && !RECIPES[gas].still,
     };
   }
   return null;
@@ -3313,7 +3429,7 @@ const heatText = (phases, tier) => {
 const EXHAUST = ['water_vapor', 'co2'];
 const BURNS = {
   ghetto: { rig: 'ghettoBurn', o2: 900, feed: 0.8, waste: EXHAUST },
-  expert: { rig: 'burn3', o2: 4000, feed: 6, waste: [] },
+  expert: { rig: 'chamber3', o2: 4000, feed: 9, waste: [] },
   pro: { rig: 'burn9', o2: 6000, feed: 9, waste: EXHAUST },
 };
 const OXYGEN = 45;
@@ -3340,7 +3456,8 @@ function burn(setup, want, tier = 1) {
   const percent = OXYGEN;
   const chamber = Boolean(rigOf(rig).room);
   const { rate, kpa: mixer, moles } = flow(feed);
-  const kpa = Math.round(o2 / molesPerKpa(rig));
+  const fits = chamber ? molesInRoom(rig) : molesPerKpa(rig);
+  const kpa = Math.round(o2 / fits);
   const mix = {
     o2: (moles * percent) / 100,
     plasma: (moles * (100 - percent)) / 100,
@@ -3349,7 +3466,7 @@ function burn(setup, want, tier = 1) {
   const run = (need) =>
     playRig(
       rig,
-      { o2: kpa * molesPerKpa(rig) },
+      { o2: kpa * fits },
       [
         ...(chamber
           ? []
@@ -3389,6 +3506,7 @@ function burn(setup, want, tier = 1) {
   }
   const made = state.out.tritium * runs * KEPT;
   const seconds = state.seconds;
+  const { ring } = rigOf(rig);
   const found = {
     gas: 'tritium',
     rig,
@@ -3405,8 +3523,10 @@ function burn(setup, want, tier = 1) {
       : [thermomachine(tier).max, thermomachine(tier).max, ROOM],
     swaps: state.swaps * runs,
     seconds,
+    left: ring ? leftIn(state) * runs : 0,
     time:
       (FILL_SECONDS +
+        (ring ? 2 * CLEAR_SECONDS : 0) +
         CARRY_SECONDS * state.swaps +
         seconds.reduce((sum, s) => sum + s, 0)) *
       runs,
@@ -3548,23 +3668,26 @@ const SETUP_TEXT = {
     name: ['Uzman', 'Expert'],
     size: ['3 karo oda', '3 tile chamber'],
     about: [
-      'Tritium 3 karoluk kapalı bir odada yakılır, diğer gazların hepsi tek bir basınç tankında sırayla yapılır.',
-      'Tritium burns in a sealed chamber of 3 tiles, all other gases are made one after another in a single pressure tank.',
+      'Holofan\'larla çevrili 3 karoluk tek oda her gaza yeter. Tritium içinde yanar; diğer gazlarda vana açılır, oda ve borular bir halka olur. Ürünü scrubber\'lar süzer.',
+      'One chamber of 3 tiles with holofans around it is enough for every gas. Tritium burns in it; for the other gases a valve makes a ring of the chamber and the pipes. The scrubbers pick out the product.',
     ],
   },
   pro: {
     name: ['Professional Atmosian', 'Professional Atmosian'],
-    size: ['3×3 oda + istasyonlar', '3×3 chamber + stations'],
+    size: ['3×3 odalar + mor hatlar', '3×3 chambers + purple lines'],
     about: [
-      '3×3 yakma odası ve her gaz için ayrı bir tank istasyonu. Hepsi aynı anda çalışır, bu yüzden en hızlısı budur.',
-      'A 3×3 burn chamber and a tank station of its own for every gas. They all run at the same time, so this is the fastest one.',
+      'Tritium ve BZ için birer 3×3 holofan odası, diğer her gaz için istasyondaki gibi thermomachine\'li mor bir hat. Hepsi aynı anda çalışır, bu yüzden en hızlısı budur.',
+      'A 3×3 holofan chamber each for tritium and BZ, and for every other gas a purple line with a thermomachine like on the station. They all run at the same time, so this is the fastest one.',
     ],
   },
 };
 
 /** The rigs that have to be built. The canister of the ghetto rig is taken off for tritium. */
 const drawingOf = (rig) => (rig === 'ghettoBurn' ? 'ghetto' : rig);
-const isChamber = (rig) => rig.startsWith('burn');
+/** A chamber whose pipes can be a ring. */
+const isRing = (rig) => rig.startsWith('chamber');
+const isChamber = (rig) => isRing(rig) || rig.startsWith('burn');
+const isLine = (rig) => rig.startsWith('line');
 const isGhetto = (rig) => rig.startsWith('ghetto');
 
 function stageTitle(stage) {
@@ -3573,11 +3696,12 @@ function stageTitle(stage) {
 
 function rigName(rig, stages = []) {
   if (isGhetto(rig)) return ['Ghetto düzeneği', 'Ghetto rig'];
-  if (rig === 'burn3') return ['3 karoluk tritium odası', '3 tile tritium chamber'];
+  if (rig === 'chamber3') return ['3 karoluk holofan odası', '3 tile holofan chamber'];
+  if (rig === 'chamber9') return ['3×3 BZ odası', '3×3 BZ chamber'];
   if (rig === 'burn9') return ['3×3 tritium odası', '3×3 tritium chamber'];
   if (rig.startsWith('mixing')) return ['Karıştırma hattı', 'Mixing line'];
   const gases = stages.map((stage) => nameOf(stage.gas)).join(', ');
-  return [`Tank istasyonu (${gases})`, `Tank station (${gases})`];
+  return [`Mor hat (${gases})`, `Purple line (${gases})`];
 }
 
 /* ---------- the plan of one stage ---------- */
@@ -3606,6 +3730,8 @@ function isIdle(item, stage) {
   if (dock) return !gasAt(item, stage);
   if (kind === 'pump' && 'CD'.includes(job)) return !fillOf(stage, job);
   if (kind === 'volume') return !stage.flow;
+  if (['igniter', 'switch'].includes(kind))
+    return !stage.flow && !stage.phases.includes('spark');
   return false;
 }
 
@@ -3630,9 +3756,13 @@ function labelOf(item, stage) {
   if (kind === 'pump' && fillOf(stage, job))
     return both(`${fillOf(stage, job).kpa} kPa`);
   if (kind === 'thermo')
-    return both(job ? '293 K' : `${heats(stage).map(n).join('→')} K`);
+    return both(
+      job || !heats(stage).length
+        ? '293 K'
+        : `${heats(stage).map(n).join('→')} K`,
+    );
   if (kind === 'volume' || kind === 'injector')
-    return both(`${stage.flow.rate} L/s`);
+    return both(`${stage.flow?.rate ?? 200} L/s`);
   if (kind === 'filter') return both(shortOf(stage.gas));
   if (kind === 'scrubber')
     return job === 'product' ? both(shortOf(stage.gas)) : both('H2O + CO2');
@@ -3657,7 +3787,7 @@ function itemInfo(item, stage) {
       waste: ['Artık borusu', 'Leftover pipe'],
     };
     return info(names[item.net], [
-      'Haritadaki renge boya: farklı renkteki borular yan yana dursa da birleşmez.',
+      'Haritadaki renge boya. Farklı renkteki borular yan yana dursa da birleşmez.',
       'Paint it in the colour of the map: pipes of different colours do not join, even next to each other.',
     ]);
   }
@@ -3730,8 +3860,8 @@ function itemInfo(item, stage) {
     case 'pump':
       return job === 'product'
         ? info(both('Pressure pump'), [
-            `${MIXER_LIMIT} kPa ve açık: borudaki tritium'u canister'a basar.`,
-            `${MIXER_LIMIT} kPa and on: pushes the tritium from the pipe into the canister.`,
+            `${MIXER_LIMIT} kPa: sarı hattaki ${nameOf(stage.gas)} gazını canister'a basar.`,
+            `${MIXER_LIMIT} kPa: pushes the ${nameOf(stage.gas)} from the yellow line into the canister.`,
           ])
         : info(both('Pressure pump'), [
             `Hedef: ${fillOf(stage, job)?.kpa} kPa. Ulaşınca kapat.`,
@@ -3743,11 +3873,15 @@ function itemInfo(item, stage) {
         `${stage.flow?.rate} L/s. Only runs while tritium burns.`,
       ]);
     case 'valve':
+      if (job === 'ring')
+        return info(both('Manual valve'), stage.flow
+          ? ['Tritium yakarken kapalı: mor ve sarı hat ayrı kalır.', 'Closed while tritium burns: the purple and the yellow line stay apart.']
+          : ['Açıkken mor ve sarı hat birleşir, oda ile thermomachine arasında bir halka olur. Ürünü çekerken kapat.', 'While it is open the purple and the yellow line are one ring between the chamber and the thermomachine. Close it to take the product out.']);
       return info(both('Manual valve'), stage.flow
         ? ['Oksijeni doldururken açık, yakarken kapalı.', 'Open to fill in the oxygen, closed while it burns.']
         : ['Doldururken açık, dolunca kapalı.', 'Open to fill, closed after that.']);
     case 'thermo':
-      return info(both('Thermomachine'), job
+      return info(both('Thermomachine'), job || !heats(stage).length
         ? ['293 K ve açık: sıcak gazı canister\'dan önce soğutur.', '293 K and on: cools the hot gas before the canister.']
         : [`Sırayla: ${heats(stage).map(n).join(' K, ')} K`, `In this order: ${heats(stage).map(n).join(' K, ')} K`], [
         'Alt-click sıcaklık aralığını, Ctrl-click açma kapamayı değiştirir. Port\'u boruya bakmalı: panel açıkken wrench ile döner.',
@@ -3758,19 +3892,21 @@ function itemInfo(item, stage) {
         `${nameOf(stage.gas)} seç, ${MIXER_LIMIT} kPa. Reaksiyon bitene kadar kapalı.`,
         `Select ${nameOf(stage.gas)}, ${MIXER_LIMIT} kPa. Keep it off until the reaction is over.`,
       ]);
-    case 'tank':
-      return info(both('Large Gas Tank'), [
-        '2500 L, reaksiyon bunun içinde olur. Wrench ile boruya bakan her kenarda port aç. Yan yana tanklar gazı paylaşır.',
-        '2500 L, the reaction happens in here. Open a port on every side with a pipe with a wrench. Tanks next to each other share their gas.',
+    case 'meter':
+      return info(both('Gas meter'), [
+        'Borunun üstüne konur; basıncını ve sıcaklığını uzaktan bakınca gösterir.',
+        'Sits on the pipe; look at it to see the pressure and temperature inside.',
       ]);
     case 'injector':
-      return info(both('Air injector'), [
-        `Oksijeni doldururken 200 L/s, yakarken ${stage.flow.rate} L/s.`,
-        `200 L/s to fill in the oxygen, ${stage.flow.rate} L/s while it burns.`,
-      ]);
+      return info(both('Air injector'), stage.flow
+        ? [
+            `Oksijeni doldururken 200 L/s, yakarken ${stage.flow.rate} L/s.`,
+            `200 L/s to fill in the oxygen, ${stage.flow.rate} L/s while it burns.`,
+          ]
+        : ['200 L/s: borudaki gazı odaya basar.', '200 L/s: pushes the gas from the pipe into the chamber.']);
     case 'scrubber':
       return info(both('Vent scrubber'), job === 'product'
-        ? ['Sadece Tritium, Expanded range.', 'Only Tritium, expanded range.']
+        ? [`Ürünü çekerken: Scrubbing, sadece ${nameOf(stage.gas)}, Expanded range.`, `To take the product out: scrubbing, only ${nameOf(stage.gas)}, expanded range.`]
         : ['Water Vapor ve Carbon Dioxide, Expanded range.', 'Water Vapor and Carbon Dioxide, expanded range.'], [
         'Air alarm\'dan ayarlanır.',
         'You set it at the air alarm.',
@@ -3795,10 +3931,18 @@ function itemInfo(item, stage) {
         'Odanın basıncını, sıcaklığını ve gazlarını gösterir, scrubber\'ları buradan ayarlarsın.',
         'Shows pressure, temperature and gases of the chamber. The scrubbers are set here.',
       ]);
+    case 'holofan':
+      return info(both('ATMOS holofan'), [
+        'Gazı tutar, ışığı ve insanı geçirir. Projektörü sağ tıklayınca (elindeyken) 40 saniye neredeyse şeffaf olur. Bir projektör en fazla 6 tane tutar.',
+        'Holds the gas, lets light and people through. Right-click the projector in your hand to make them nearly clear for 40 seconds. One projector keeps 6 of them at most.',
+      ], [
+        'Isıyı tutmaz: içeride ateş yanacaksa bu karo vakum olmalı, yoksa dışarıdaki hava ısınır. Köşelere gerek yok.',
+        'It does not hold heat: with a fire inside this tile has to be a vacuum, or the air outside gets hot. The corners need none.',
+      ]);
     case 'wall':
       return info(both('Reinforced wall'), [
-        'Cam kullanma, ısıda kırılır. Borular duvarın altından geçer: önce boruları döşe.',
-        'Do not use windows, they break in the heat. The pipes go below the walls: lay them first.',
+        'Air alarm ve düğme duvara asılır, bu yüzden iki köşede birer duvar var. Odanın yanında zaten duvar varsa onu kullan.',
+        'An air alarm and a button hang on walls, that is why there is one at two corners. If there is a wall next to the chamber anyway, use that.',
       ]);
     default:
       return info(both('Reinforced floor'), [
@@ -3820,6 +3964,7 @@ function runSteps(stage) {
   if (stage.gas === 'mix') return mixSteps(stage);
   if (stage.gas === 'tritium') return burnSteps(stage);
   const ghetto = isGhetto(stage.rig);
+  const ring = isRing(stage.rig);
   const gas = nameOf(stage.gas);
   const [first, ...rest] = stage.fill;
   const [a, b] = first.gases.map(nameOf);
@@ -3831,8 +3976,8 @@ function runSteps(stage) {
           `Have the reactor canister on. Open the valve, mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Close the valve and turn the mixer off when the reactor is at ${first.kpa} kPa.`,
         ]
       : [
-          `Mixer: ${a} %${first.percent[0]}, ${b} %${first.percent[1]}, ${first.kpa} kPa. Tank ${first.kpa} kPa olunca mixer'ı kapat.`,
-          `Mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Turn the mixer off when the tank is at ${first.kpa} kPa.`,
+          `${ring ? 'Vana açık; injector, scrubber\'lar ve ürün pompası kapalı. ' : ''}Mixer: ${a} %${first.percent[0]}, ${b} %${first.percent[1]}, ${first.kpa} kPa. Meter ${first.kpa} kPa gösterince mixer'ı kapat.`,
+          `${ring ? 'Valve open; injector, scrubbers and product pump off. ' : ''}Mixer: ${a} ${first.percent[0]}%, ${b} ${first.percent[1]}%, ${first.kpa} kPa. Turn the mixer off when the meter shows ${first.kpa} kPa.`,
         ],
   );
   for (const { gases, kpa } of rest)
@@ -3840,14 +3985,34 @@ function runSteps(stage) {
       `${nameOf(gases[0])} pompasını ${kpa} kPa yap ve aç, ulaşınca kapat.`,
       `Set the ${nameOf(gases[0])} pump to ${kpa} kPa, turn it on, and off again once it is there.`,
     ]);
+  if (stage.goesRound)
+    steps.push([
+      'Injector: 200 L/s, aç. Air alarm\'dan scrubber\'ları Siphon ve Expanded range yap: gaz artık oda ile thermomachine arasında döner.',
+      'Injector: 200 L/s, turn it on. At the air alarm set the scrubbers to siphon and expanded range: the gas goes round between the chamber and the thermomachine now.',
+    ]);
   stage.phases.forEach((phase, i) => {
-    const kelvin = stage.heat[i] === undefined ? '' : n(stage.heat[i]);
+    const kelvin = stage.heat[i] ? n(stage.heat[i]) : '';
     const [tr, en] = over(stage, phase);
     const hot = n(stage.maxTemperature);
     if (phase === 'light')
       steps.push([
         `Thermomachine: ${kelvin} K, aç. Yaklaşık ${tr} sonra tritium kendiliğinden alev alır.`,
         `Thermomachine: ${kelvin} K, turn it on. The tritium lights by itself after about ${en}.`,
+      ]);
+    else if (phase === 'spark')
+      steps.push([
+        'Düğmeyle igniter\'ı aç, oda alev alınca kapat.',
+        'Turn the igniter on with the button, and off once the chamber burns.',
+      ]);
+    else if (phase === 'burn' && ring)
+      steps.push([
+        `Thermomachine kapalı kalsın. Gaz ${hot} K'e kadar çıkar ve yaklaşık ${tr} içinde Nitrium olur.`,
+        `Leave the thermomachine off. The gas gets up to ${hot} K and turns into Nitrium in about ${en}.`,
+      ]);
+    else if (phase === 'blow')
+      steps.push([
+        `${stage.goesRound ? 'Scrubber\'ları kapat, injector açık kalsın' : 'Injector: 200 L/s, aç'}. Meter 0 kPa'ya inince (yaklaşık ${tr}) vanayı kapat.`,
+        `${stage.goesRound ? 'Turn the scrubbers off, leave the injector on' : 'Injector: 200 L/s, turn it on'}. Close the valve when the meter is down to 0 kPa (about ${en}).`,
       ]);
     else if (phase === 'burn')
       steps.push([
@@ -3861,8 +4026,8 @@ function runSteps(stage) {
       ]);
     else if (phase !== 'empty')
       steps.push([
-        `Thermomachine: ${kelvin} K, aç. Yaklaşık ${tr} sonra analyzer'da ${gas} artmıyorsa bitmiştir.`,
-        `Thermomachine: ${kelvin} K, turn it on. It is done when the analyzer shows no more new ${gas}, after about ${en}.`,
+        `Thermomachine: ${kelvin} K, aç ve yaklaşık ${tr} bekle. ${ring && !stage.goesRound ? 'Gaz borularda kalsın, henüz odaya basma. ' : ''}Analyzer'da ${n(stage.made / stage.batches)} mol ${gas} görünce bitmiştir.`,
+        `Thermomachine: ${kelvin} K, turn it on and wait for about ${en}. ${ring && !stage.goesRound ? 'Keep the gas in the pipes, not in the chamber yet. ' : ''}It is done when the analyzer shows ${n(stage.made / stage.batches)} mol of ${gas}.`,
       ]);
   });
   const [tr, en] = over(stage, 'empty');
@@ -3875,6 +4040,17 @@ function runSteps(stage) {
       [
         `${gas} scrubber'larını tek tek boşaltma connector'ına taşı, yönlerini dışarı çevir, canister'a boşalt.`,
         `Carry the ${gas} scrubbers to the unload connector one by one, switch their direction to out and empty them into the canister.`,
+      ],
+    );
+  else if (ring)
+    steps.push(
+      [
+        `Thermomachine: 293 K. Scrubber'lar: Scrubbing, sadece ${gas}, Expanded range. Ürün pompası: ${MIXER_LIMIT} kPa, aç. ${tr} sonra ${gas} canister'dadır.`,
+        `Thermomachine: 293 K. Scrubbers: scrubbing, only ${gas}, expanded range. Product pump: ${MIXER_LIMIT} kPa, turn it on. The ${gas} is in the canister after ${en}.`,
+      ],
+      [
+        'Ürün canister\'ını artık canister\'ıyla değiştir, scrubber\'ları Siphon yap. Air alarm 0 kPa gösterince oda sıradaki gaz için boş.',
+        'Swap the product canister for the leftover canister and set the scrubbers to siphon. The chamber is ready for the next gas when the air alarm shows 0 kPa.',
       ],
     );
   else
@@ -3898,8 +4074,8 @@ function burnSteps(stage) {
   if (isChamber(stage.rig)) {
     steps.push(
       [
-        `Air alarm'dan scrubber'ları aç, Expanded range yap ve gazlarını seç: ${stage.rig === 'burn9' ? 'yeşil hattaki 5\'i sadece Tritium, kırmızı hatlardaki 2\'si Water Vapor + Carbon Dioxide' : 'ikisi de sadece Tritium'}.`,
-        `At the air alarm turn the scrubbers on, set expanded range and select their gases: ${stage.rig === 'burn9' ? 'the 5 on the green line only Tritium, the 2 on the red lines Water Vapor + Carbon Dioxide' : 'both only Tritium'}.`,
+        `${isRing(stage.rig) ? 'Vanayı kapat. ' : ''}Air alarm'dan scrubber'ları aç, Expanded range yap ve gazlarını seç: ${stage.rig === 'burn9' ? 'sarı hattaki 5\'i sadece Tritium, kırmızı hatlardaki 2\'si Water Vapor + Carbon Dioxide' : 'ikisi de sadece Tritium'}.`,
+        `${isRing(stage.rig) ? 'Close the valve. ' : ''}At the air alarm turn the scrubbers on, set expanded range and select their gases: ${stage.rig === 'burn9' ? 'the 5 on the yellow line only Tritium, the 2 on the red lines Water Vapor + Carbon Dioxide' : 'both only Tritium'}.`,
       ],
       [
         `Bütün thermomachine'ler 293 K ve açık, ürün pompası ${MIXER_LIMIT} kPa ve açık.`,
@@ -3914,8 +4090,8 @@ function burnSteps(stage) {
         `Mixer: Oxygen ${o2}%, Plasma ${plasma}%. Injector: ${flow.rate} L/s, turn it on. Turn the igniter on.`,
       ],
       [
-        'Borudaki oksijen bitene kadar bir dakika sürebilir. Sıcaklık 1600 K\'i geçince igniter\'ı kapat.',
-        'It can take a minute until the oxygen in the pipe is used up. Turn the igniter off above 1600 K.',
+        'Borudaki oksijen bitene kadar bir dakika sürebilir. Yanarken radyasyon yayar: en az 6 karo uzakta dur ya da radiation suit giy. Sıcaklık 1600 K\'i geçince igniter\'ı kapat.',
+        'It can take a minute until the oxygen in the pipe is used up. The fire gives off radiation: stay 6 tiles away or wear a radiation suit. Turn the igniter off above 1600 K.',
       ],
     );
   } else {
@@ -3960,8 +4136,8 @@ function burnSteps(stage) {
   steps.push(
     isChamber(stage.rig)
       ? [
-          'Bitince önce injector\'ı kapat, sonra alev sönünceye kadar scrubber\'ları açık bırak.',
-          'To stop, turn the injector off first and leave the scrubbers on until the fire is out.',
+          'Bitince önce injector\'ı kapat, sonra alev sönünceye kadar scrubber\'ları açık bırak. Kalanı Siphon ile boş canister\'lara çek.',
+          'To stop, turn the injector off first and leave the scrubbers on until the fire is out. Then siphon the rest into empty canisters.',
         ]
       : [
           'Bitince volume pump\'ı kapat, Tritium scrubber\'larını canister\'a boşalt. Borudaki oksijeni üçüncü scrubber ile al.',
@@ -4004,10 +4180,10 @@ function mixSteps(stage) {
 function rigsOf(design) {
   const rigs = new Map();
   for (const stage of design.stages) {
-    // The station for a gas in the pro setup is used for nothing else.
+    // The line for a gas in the pro setup is used for nothing else.
     const id = drawingOf(stage.rig);
     const key =
-      design.setup === 'pro' && id.startsWith('station') ? `${id}:${stage.gas}` : id;
+      design.setup === 'pro' && isLine(id) ? `${id}:${stage.gas}` : id;
     if (!rigs.has(key)) rigs.set(key, { id, layout: layoutFor(id), stages: [] });
     rigs.get(key).stages.push(stage);
   }
@@ -4024,6 +4200,7 @@ const FITTINGS = {
   valve: both('Manual valve'),
   scrubber: both('Vent scrubber'),
   injector: both('Air injector'),
+  meter: both('Gas meter'),
 };
 const FITTING_ART = {
   pipe: 'pipe12',
@@ -4035,6 +4212,7 @@ const FITTING_ART = {
   valve: 'valve1',
   scrubber: 'scrubber0',
   injector: 'injector2',
+  meter: 'meter',
 };
 
 const STOCK_PARTS = {
@@ -4065,10 +4243,13 @@ function shopping(design) {
     (sum, stage) => sum + 2 * (stage.exhaust ?? 0),
     0,
   );
+  // What is left in a chamber goes into canisters, every line has one for it.
+  const left = design.stages.reduce((sum, stage) => sum + (stage.left ?? 0), 0);
   const wastes =
-    design.setup === 'pro'
-      ? rigs.filter(({ id }) => id.startsWith('station')).length
-      : 1;
+    design.setup === 'ghetto'
+      ? 1
+      : rigs.filter(({ id }) => isLine(id)).length +
+        (left ? canisters(left) : 0);
   const empty =
     products + exhaust + wastes + (design.setup === 'ghetto' ? 1 : 0);
   const list = [];
@@ -4100,13 +4281,17 @@ function shopping(design) {
     'Machine frame + Portable Pipe Scrubber board + RPD\'den 1 gas filter.',
     'Machine frame + Portable Pipe Scrubber board + 1 gas filter from the RPD.',
   ]);
-  put('tank', both('Large Gas Tank'), count.tank, [
-    '4 plasteel ile frame, wrench, 12 iron ile kapla, welder.',
-    'Frame of 4 plasteel, wrench, 12 iron on it, welder.',
+  put('projector', both('ATMOS holofan projector'), Math.ceil((count.holofan ?? 0) / 6), [
+    `Her atmos dolabında 1 tane var, protolathe de yapar. Biri 6 holofan tutar, ${count.holofan} gerekiyor.`,
+    `There is 1 in every atmospherics locker, a protolathe makes more. Each keeps 6 holofans, you need ${count.holofan}.`,
+  ]);
+  put('portable_pump', both('Portable Air Pump'), count.holofan ? 1 : 0, [
+    'Holofan\'ın durduğu karoların havasını çekmek için.',
+    'To suck the air off the tiles that the holofans stand on.',
   ]);
   put('wall0', both('Reinforced wall'), count.wall, [
-    'Girder (2 iron), üstüne 2 plasteel.',
-    'A girder (2 iron) and 2 plasteel on it.',
+    'Alarm ve düğme için. Girder (2 iron), üstüne 2 plasteel.',
+    'For the alarm and the button. A girder (2 iron) and 2 plasteel on it.',
   ]);
   put('engine', both('Reinforced floor'), count.floor, [
     'Plating üstüne 2 rods.',
@@ -4143,11 +4328,10 @@ function shopping(design) {
     tools,
     iron:
       10 * empty +
-      12 * (count.tank ?? 0) +
       2 * (count.wall ?? 0) +
       5 * ((count.thermo ?? 0) + (count.pipe_scrubber ?? 0) + (count.igniter ?? 0)) +
       (count.alarm ? 2 + 1 + 1 : 0),
-    plasteel: 4 * (count.tank ?? 0) + 2 * (count.wall ?? 0),
+    plasteel: 2 * (count.wall ?? 0),
   };
 }
 
@@ -4158,48 +4342,54 @@ function buildSteps(design) {
     'Zemini crowbar ile aç: borular ve connector\'lar plating üstüne gelir. Boruları RPD ile haritadaki gibi döşe ve her hattı haritadaki rengine boya, yoksa yan yana duran hatlar birleşir.',
     'Pry the floor tiles up with a crowbar: pipes and connectors go on plating. Lay the pipes with the RPD like on the map and give every line its colour, or lines next to each other join.',
   ]);
-  const stations = rigs.filter(({ id }) => id.startsWith('station'));
-  if (stations.length) {
-    const sizes = stations
+  const lines = rigs.filter(({ id }) => isLine(id));
+  if (lines.length) {
+    const sizes = lines
       .map(
         ({ layout, stages }) =>
           `${stages.map((stage) => nameOf(stage.gas)).join(', ')} ${layout.w}×${layout.h}`,
       )
       .join('; ');
-    steps.push(
-      [
-        `Tank istasyonları için yer ayır (${sizes} karo). Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le.`,
-        `Find room for the tank stations (${sizes} tiles). Turn mixers, pumps and filters like on the map and wrench them all down.`,
-      ],
-      [
-        "Tankları kur, wrench ile boruya, mixer'a, thermomachine'e ve filter'a bakan kenarlarında port aç.",
-        'Build the tanks and open a port with a wrench on every side that faces a pipe, a mixer, the thermomachine or the filter.',
-      ],
-    );
+    steps.push([
+      `Mor hatlar için yer ayır (${sizes} karo). Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le. Her hatta thermomachine'in yanındaki connector'a boş bir canister tak: reaksiyon onun içinde olur.`,
+      `Find room for the purple lines (${sizes} tiles). Turn mixers, pumps and filters like on the map and wrench them all down. Every line gets an empty canister on the connector next to the thermomachine: the reaction happens in there.`,
+    ]);
   }
   for (const { id, layout, stages } of rigs) {
-    if (id.startsWith('station')) continue;
+    if (isLine(id)) continue;
     const [tr, en] = rigName(id, stages);
     const say = (a, b) => steps.push([`${tr}: ${a}`, `${en}: ${b}`]);
     say(
       `${layout.w}×${layout.h} karo yer ayır. Mixer, pompa ve filter oklarını haritadaki yöne çevir, hepsini wrench'le.`,
       `find room for ${layout.w}×${layout.h} tiles. Turn mixers, pumps and filters like on the map and wrench them all down.`,
     );
-    if (isChamber(id))
+    if (isChamber(id)) {
+      const fans = layout.items.filter(({ kind }) => kind === 'holofan').length;
+      say(
+        'injector\'ı ve scrubber\'ları plating üstüne koy, sonra oda karolarını rods ile reinforced floor yap. Igniter ile air sensor aynı karoda durur.',
+        'place the injector and the scrubbers on the plating, then make the chamber tiles reinforced floor with rods. The igniter and the air sensor share a tile.',
+      );
       steps.push(
-        [
-          'Injector\'ı ve scrubber\'ları plating üstüne koy, sonra oda karolarını rods ile reinforced floor yap. Igniter ile air sensor\'ı ortadaki karoya kur.',
-          'Place the injector and the scrubbers on the plating, then make the chamber tiles reinforced floor with rods. The igniter and the air sensor go on the middle tile.',
-        ],
         [
           'Multitool: igniter\'a ve düğmeye aynı ID\'yi ver. Air sensor\'a, sonra kilidi açık air alarm\'a tıkla.',
           'Multitool: give the igniter and the switch the same ID. Click the air sensor and then the unlocked air alarm.',
         ],
         [
-          'Odayı reinforced wall ile tamamen kapat. Pencere ve kapı koyma.',
-          'Close the chamber with reinforced walls on all sides. No windows, no doors.',
+          `Odanın çevresine haritadaki gibi ${fans} holofan koy (${Math.ceil(fans / 6)} projektör). Projektörü güvenli bir yere bırak: elindeyken sol tıklarsan bütün holofan'lar silinir.`,
+          `Put ${fans} holofans around the chamber like on the map (${Math.ceil(fans / 6)} projectors). Leave the projector in a safe place: a left click with it in your hand clears all of its holofans.`,
         ],
       );
+      // Only a fire gets hot enough for the heat to go through.
+      if (stages.some((stage) => stage.flow || stage.phases?.includes('spark')))
+        steps.push([
+          'Portable Air Pump\'ı sırayla her holofan karosuna çek, In yönünde 0 kPa olana kadar çalıştır (2533 kPa\'da dolar, uzakta boşalt). Holofan ısıyı geçirir, vakum geçirmez. Bunu atlarsan ateş bütün odayı ısıtır.',
+          'Drag a Portable Air Pump onto every holofan tile in turn and run it inwards until there are 0 kPa (it is full at 2533 kPa, empty it far away). A holofan lets heat through, a vacuum does not. Without this the fire heats the whole room.',
+        ]);
+      steps.push([
+        'Son olarak odanın havasını çek: scrubber\'lar Siphon, ürün pompası açık, boş canister takılı, air alarm 0 kPa gösterene kadar.',
+        'Last, suck the air out of the chamber: scrubbers on siphon, product pump on, an empty canister on its connector, until the air alarm shows 0 kPa.',
+      ]);
+    }
     if (id === 'ghetto')
       say(
         'reaktör için boş bir canister ve üç Portable Pipe Scrubber\'ı connector\'larına wrench\'le. Dördüncü boş connector boşaltma içindir.',
@@ -4299,16 +4489,13 @@ const KIT = {
   "connector3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAMFBMVEUAAACDg4MTExNeXl64uLgzMzNDQ0M1NTVtbW0mJiYNDQ1jY2OAgICYmJgZGRkfHx86XvviAAAAAXRSTlMAQObYZgAAAG9JREFUeNrdktEOgCAIRRVTNCv//29rzZUgk156qLPx5MGNC8b8CeDwd8sBLjiKIJB+UZhuOgFP4ervBFwgMSG1Aq4RrA+NEDz5YcbXBXQRMhMyncKNp9BzqEmqwiDqR8vS1q0cTD257agintzH2QEOpQPo5VGTagAAAABJRU5ErkJggg==",
   "heater0": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAACmlBMVEUAAACCgoLa2trV1dWzs7OKior39/fS0tLU1NTR0dHW1tbm5ubX19fZ2dnQ0NAAXwDY2NiioqLg4ODPz8/i4uLk5OTp6emgoKCNjIyOjY3wuGRkrON3d3ejo6N7e3uDg4Pj4+PMzMxgXl64uLhkZGRZWVkfHx+1tbWGhoahoaF1dHSnp6dzc3Nvbm7Jycmsq6vIyMi+vr7KysocHBx2dnalpaV1dXXl4eGBgYHOzs7n4+Pl5eVycXFqXl6Mi4sTExOOjo6JiYm3t7eFhYXn5+dfX199fHyrq6t8fHzOzMzm4uKsrKwAZgCtra0AbQDGxMTk5eRubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud7vtmJ3dnaIiIhhqeJiquJ0dHR4eHhTU1NdXV2ysrK0tLQaGhrz8/N/fX2xsbEFnwcAjgD5+fmurq7Lycnv7++vr6/jAACuCAidnZ3Gw8PQzs7Rz8/T09NlZWXZcAfc29tjYWHd3d3h4eFtbW2BgIB6eHh5d3d4dnZubW1mZGR/f395eHh2dHR0cXFsa2uQj4+KiYmDgoKJiIiLioqQkJBgYGCdnJycnJyfnZ3AwMCnpqa5ubmIpsODnreNpr2Pp7+Opr+FnreAmrVigJzFxcW2trZ0ka6Pp8CQqsGOp8CPrMhSe6lynMySu+KCqs38u2PsrFbvtWDvtmHtr1nrqVG8ey/GxsbKkD3vtWH8vGTIfTDmnkb1uWTgp1Vmse5UndxfpuFYoN5Rmtsub6vHx8c/hbxksO719fV4d3czdblGjtViq+ZVnNSVlZXBwcFnZmaPj4/Ly8toaGhZWFibm5t8e3uUkpLZdiJBAAAAAXRSTlMAQObYZgAAAo5JREFUeNqNkFVbG0EUhndntp3dZbMJJJRoI4QmjSctUJziLsXdpQXq7u7u7u7u7u4u/6UTAy54aN+bec6cd76ZOQTRm4SxieMSiH4YFjZ+5JD+BYP6H8IEY7/CxLCkPq8Y0Dfd/eSBfaP29dV8wCAvKQG9SYFKT58iJ9E0ghCKRChwKCbEg5iH9HDKK6Qygaa0yWlTuPSp0zKgj3AxYiJ8wnTGLMTM4DIjIyUYjUaTlTWTZxhfwohZTLYwJ0eYy0JVoBuVCq9ROEHpEyRotjAvT5gN0+fMHUxjEKKZeQxE/gQBzHRfMZ9dEB0d7CU6Mp/mkP8NiF0YU1AgyecEIhYjEgAARAzD0RbK6hbUYlrk3oIci3iex//DhgDyEBVayVFYMDI8gizLsRDZzLGxuVp+ES5RFBO02GpdQhAkpdZIgjBLbUXFOrt9mdnBLXfXK1ZScXE4gXSuWr1mrakkdl1pqc6+vsyuk27YWF6+ybR5i5OMw28ggaVCtrVStm37jipddU1NtW6nVFopk0l37QYk4RGU1J7auvDavftM9fsbGkBSvEoVXmc+cLDRL5CHDh852nTs+ImTxlMxAJw+09x8tunc+QsZfiG5Rcvg8WkdZRcvXW5tvSLDk6RppmWwXzBevXZdLr9x89btxDs4IfRuW5tcLr93v1soRgyHR0OL2x88fCSXP5YJPLNE3cLoJ0+fKRRjnr94WfEqGCe87uhQ4PpNj/CW59wnot69//BRofjkSwB+wVkvdvEsS4u17Z8dGoEgVMpxIo6Drk6nV6D0rtAvwAaKwNdvDgkW4gHQgu82l57yCZRe39il7PyR+rPwl8FgCIm3WCKUXUo95RUIsoeqkt9S6Z+emvgP/gK2x48XAx9PTgAAAABJRU5ErkJggg==",
   "freezer0": "data:image/png;base64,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",
-  "knob0": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAD1BMVEUAAAAdHR1ZWVm0tLSDg4M5PqEeAAAAAXRSTlMAQObYZgAAAB9JREFUeNpjYBhsgJGJmYWRIgUMjIyMDKNgFIwCigEAWpcAGu6JwLcAAAAASUVORK5CYII=",
   "heater1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAACglBMVEUAAACCgoLa2trV1dWzs7OKior39/fS0tLU1NTR0dHW1tbm5ubX19fZ2dnQ0NAAXwDY2NiioqLg4ODPz8/i4uLk5OTp6emgoKCNjIyOjY3wuGRkrON3d3ejo6N7e3vj4+PMzMxgXl64uLhkZGSDg4OhoaF1dHSnp6dzc3Nvbm7Jycmsq6vIyMi+vr7Kysp2dnalpaV1dXXl4eGBgYHOzs7n4+Pl5eWGhoZycXFqXl6Mi4u1tbWFhYXn5+dfX199fHyrq6t8fHzOzMzm4uKsrKwAZgCtra0AbQDGxMQfHx/k5eRubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud7vtmJ3dnaIiIhhqeJiquJ0dHR4eHjz8/N/fX2xsbEFnwcAjgD5+fmurq7Lycnv7++vr6/jAACuCAidnZ3Gw8PQzs7Rz8+JiYnT09NlZWXZcAfc29tjYWHd3d3h4eFtbW2BgIB6eHh5d3d4dnZubW1mZGR/f395eHh2dHR0cXFsa2uQj4+KiYmDgoKJiIiLioqQkJBgYGCdnJycnJyfnZ3AwMC3t7enpqa5ubmIpsODnreNpr2Pp7+Opr+FnreAmrVigJzFxcW2trZ0ka6Pp8CQqsGOp8CPrMhSe6lynMySu+KCqs38u2PsrFbvtWDvtmHtr1nrqVG8ey+Ojo7GxsbKkD3vtWH8vGTIfTDmnkb1uWTgp1Vmse5UndxfpuFYoN5Rmtsub6vHx8c/hbxksO719fV4d3czdblGjtViq+ZVnNSVlZXBwcFnZmaPj4/Ly8toaGhZWFibm5t8e3uUkpK26YIsAAAAAXRSTlMAQObYZgAAAnhJREFUeNrVk9V3GkEUh9mZbWdnsywkkGZZIECgODRJ4+7auLu0Serulrq7u7u7u7v3/+kAS9KHPPS138ueO/fb3+y956xM9r8wbGgG+mnDh8Yi9S18yIgA6SF/kw51/j5NjWcYBCFUKlHoSEKEHxUPmVF0QMjAodbMCZkTuaxJk7OhRLQK4RhJmIJtCsJULic2Vk0wGAy5udN4jKWE0dNxniI/X1HAQn2oD72ePONIgk4S1GiGorBQkQezZs6KZAgIMXg2hiiYIIc5vivmsHPj48MDxMcWMRyKoYuLfd+A2HkJJSXqIk6uZAlKOQBAiTHH2GnHfCJYVIzSdwQ5FvE8T+YjhhzyEJU6qDFESMQ8gizLsRA5bUlJBUZ+ASlRHA5b6HAsksko2mJQhxEWO8vKTS7XEpubW+qr+5fRyckkgfIsX7FylbUiaXVlpcm1psplEtauq65eb92w0UMlkykoYK/RbKrVbN6ytc5U39BQb9omCLUajbB9B6BkfkFH72xsim7ctdvavKelBexN0eujm2z79rcGBerAwUOH244cPXY88UQCACdPtbefbjtz9lx2UEjrMGKyPqO76vyFi52dlzRkkwyDOyKDQuLlK1dF8dr1Gzdv3SYJUXe6ukRRvHtvQChHmCOrYVTd9x88FMVHGrl/l2hAGPv4yVOtdtyz5y9qXoaThFc9PVpSvx4U3vCc7424t+/ef9BqP0oJICh4mlVenmUZlbH7k9sgl0cJHKfkOOjt9QQE2uyN+gycoAx8+epWEyEFACP45vSaaUmgzebWPl3v94wfpT9TU1MjUuz2GF2fzkwHBBk1SF3FL0H4PVj/y1/3B0uqhC+Wf4ioAAAAAElFTkSuQmCC",
   "freezer1": "data:image/png;base64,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",
-  "knob1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAD1BMVEUAAAAdHR2Dg4O0tLRZWVm9tvrfAAAAAXRSTlMAQObYZgAAACNJREFUeNpjYBgFwwMwMhKQZ2IioICZmYACFhYK3TAKhhoAADeIABqVn94wAAAAAElFTkSuQmCC",
   "heater2": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAACglBMVEUAAACCgoLa2trV1dWzs7OKior39/fS0tLU1NTR0dHW1tbm5ubX19fZ2dnQ0NAAXwDY2NiioqLg4ODPz8/i4uLk5OTp6emgoKCNjIyOjY3wuGRkrON3d3ejo6N7e3vj4+PMzMxgXl64uLhkZGSDg4OhoaF1dHSnp6dzc3Nvbm7Jycmsq6vIyMi+vr7Kysp2dnalpaV1dXXl4eGBgYHOzs7n4+Pl5eWGhoZycXFqXl6Mi4u1tbWFhYXn5+dfX199fHyrq6t8fHzOzMzm4uKsrKwAZgCtra0AbQDGxMTk5eRubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud6Ojo7vtmJ3dnaIiIhhqeJiquJ0dHR4eHgTExNdXV3z8/N/fX2xsbEFnwcAjgD5+fmurq7Lycnv7++vr6/jAACuCAidnZ3Gw8PQzs7Rz8/T09NlZWXZcAfc29tjYWHd3d3h4eFtbW2BgIB6eHh5d3d4dnZubW1mZGR/f395eHh2dHR0cXFsa2uQj4+KiYmDgoKJiIiLioqQkJBgYGCdnJycnJyfnZ3AwMC3t7enpqa5ubmIpsODnreNpr2Pp7+Opr+FnreAmrVigJzFxcW2trZ0ka6Pp8CQqsGOp8CPrMhSe6lynMySu+KCqs38u2PsrFbvtWDvtmHtr1nrqVG8ey/GxsbKkD3vtWH8vGTIfTDmnkb1uWTgp1Vmse5UndxfpuFYoN5Rmtsub6vHx8c/hbxksO719fV4d3czdblGjtViq+ZVnNSVlZXBwcFnZmaPj4/Ly8toaGhZWFibm5t8e3uUkpIvwGvFAAAAAXRSTlMAQObYZgAAAnZJREFUeNrVk2V32zAUhmPJmyzXdtImXYMNLpys7crMtDIzbaUxMzMzMzMzMzP+nymJ025n/QN7vvhc3Uev5HuOJJL/hWFDM9BPHT40FrFvEUJGBEgL+ZM0qPX3aWo8wyAIoUyGQkcSIvzIBciMogNCOg61ZkzImMhlTpqcBUWi5AhHi8IUbJMSpnLZMTEKgl6vz8mZJmAsJoyejnOleXnSfBbqQn3odOQbSxK0oqBAM6QFBdJcmDlzViRDQIjBszFEwQQeZvuOmMPOjYsLDxAXU8hwKHgHxM6LLypSFHK8jCXIeACADGOOsdMOn2CRMzLfEuRYJAgC+T9i8FCAqNhBjSFCAhYQZFmOhchpS0zMNwjzSYlicdgCh2OhRELRFr0ijLDIWVJqdLkW29zcEl+9dBmdlEQSKM/yFStXWcsSV5eXG11rKlxG5dp1lZXrrRs2eqgkcgcK2KtUm6pVm7dsrTHW1tXVGrcpldUqlXL7DkBJ/IKW3lnfEFW/a7e1cU9TE9ibrNNFNdj27W8OCtSBg4cOtxw5eux4wol4AE6eam093XLm7LmsoJDaZsBkfAZ3xfkLF9vbL6nIJBkGt0UGhYTLV66q1deu37jZcYskmG53dqrV6jt3B4RShDkyGkbede/+A7X6oYr3zxINCGMfPX6i0Yx7+ux51YtwkvCyu1tD6leDwmuB8+2IffP23XuN5oOYAIKCp1HuFViWkRu6Prr1PG9ScpyM46C3xxMQaLPX9Ak4QQn4/MWtIEIyAAbw1ek106JAm83Nvdqeb+nfi3+kpKREJNvt0dperZkOCBJqkJqyn0rlr8H6nyfW19/R3/f30m8jq4UAhJalmAAAAABJRU5ErkJggg==",
   "freezer2": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAADAFBMVEUAAACCgoLa2tqzs7PS0tLR0dHV1dXU1NSKiorZ2dn39/fX19fQ0NDg4ODPz8/W1tbY2Njm5uaNjIyOjY3wuGRkrON3d3cAwAAA0QDMzMxgXl57e3u4uLhkZGSDg4OgoKB1dHSnp6cA/wCjo6Pi4uLk5ORzc3Nvbm7Jycmsq6vIyMi+vr7Kysrp6el2dnaioqKlpaV1dXXj4+OBgYHOzs7l5eWGhoZycXFqXl6Mi4u1tbWJi4mIjIiGjYaEj4SDkIOFhYX29/bz9/Pu9+7o+Ojf+N/a+Nq267fU1dTS1dJwvnFfX18A/wOf6p3m4uLb5Nfk5eTV1tXP0M9ubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud6Ojo7vtmJ3dnaIiIhhqeJiquJ0dHR4eHgTExNdXV3n6efj6uPa6trO7M6+67+96r7L6cvY6Njg5+Dk5uTn5+fz8/PN183E3MSz37Sb3px3uniFsYaSqpKapJqeoZ6foJ99fXx+f3x4gnefuZ+v3696w3tZolmt3a6/2b/M18z5+fmetp6y3rOY2Zen6qi757zN5c3Z49ng4+Di4+LLycnv7++srKwub6uaJQfKkD3IHgBigJxGjtXmnkZ0ka5ynMy8ey8/hbxSe6nZcAdVnNSCqs3gp1WAmrUzdblviG/srFb8vGRmse7IfTBYoN6IpsOPrMjH0MVRmtuAtYGmr6ZZWFibm5uVlZVoaGiFnrfH18eisqKas5rrqVGPrY+vr6/d3d3FxcX1uWSYqJiSu+JjYWHtr1lUndyepZ5fpuFiq+afnZ29273Q19De5d7AwMCOpr+UkpKv3LDDxMDV2dVnZmba5drT19Pc29udnJz19fXFxMPvtWBksO7OzMxmZGR0cXGDnreBtoKipKLI2Mjn4+Pl4eHRz8+tra3T09NlZWXh4eF5d3d/f39sa2uQj49gYGC3t7e5ubm2traPp8DGxsbHx8dJZDZTAAAAAXRSTlMAQObYZgAAAsdJREFUeNpjYBgqgAMErG1s7ezt7WxtrDmgAC7vwAUEjk7OLq5ubq4uzk6OXBAgB5WX4xHU1dUtLiktK3d3r6isqq4RBINaNjGwPDNjHTs7i4dnfUNjk5dXc0trW3uHvLw8Hw8bux4zRIE3q75CZ1d3T2+fj0//hImTPD3Y2NgM+FhYDaEKJrMqigPBlKnTfH2nz5g5a/YcIz+/uTysrFATjOexzhdXUhI/cvX26z0tx89cfKOsrK9vAjRBDKpAheWEhJKSxN63Rxcv3HS43vMTCws76yNWNhaYCZxszyWA4M61Xf7+96/PnqOqqvru/RN2bhaYG1j4P5gGBKg8Cbx798EDj0ABTiYmJgFWVm52NWZ1kAI5PnYBkBAbdyBrUBAP0H9AFZxsPGwsweqMIUAFZqw8LGz8/Nz8bCwaiubmHyV5PgG5LCasvJ/V1dcwMDAyyxmp8ALBQ43QMClNzXOKWtwnQfwvscwWFkATGLWTIr9mK4SbB0dESGm+iNSUEvpWEBWloPDyuzajBdANjExq0cI/YoQ5GHNipeLi4+OkOISEYoSFhX78ZGJkACsQY36UkGiQ8OiKQtKN5GSmX5bKygaJioq/U2AKGHe8SvubevPQhiVmp0yZmP4sTwNyU//u7IQpcEiXZAVGqKRW5OoVZzMy1gkDQ5KdnTVdGqbAbMvmpyIiWeePrcz8BzRBZlFWloiIyNMtcAVhLKzcwKBh58vetuy0iMh6YU5wWLLAFeRsvXBJVDR3++4F0f9VgSasyssTBfKfIRQ85uEG6TAR27j0sqjoWqgJTDAF2kl8Ojz8/Ox8ktkHtIw4OWWEuLkFuLnZdPK1IQqYZXVkQpk0mEKZ7v3QUgEqsGRikmSS1NCRZYYqYJaVTSkQyz/ovS94v5WVlbylmpqhWIGYLDNEAQMjAsSGSwsJ3ULwMbJYYVFmUSGqEACua71jiBLJ1gAAAABJRU5ErkJggg==",
-  "knob2": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAD1BMVEUAAAAdHR1ZWVm0tLSDg4M5PqEeAAAAAXRSTlMAQObYZgAAAB5JREFUeNpjYBgFo2AUUAoYGRnxyzMxszBSpGBgAAAU2gAanS7j0AAAAABJRU5ErkJggg==",
   "heater3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAACiFBMVEUAAACCgoLa2trV1dWzs7OKior39/fS0tLU1NTR0dHW1tbm5ubX19fZ2dnQ0NAAXwDY2NiioqLg4ODPz8/i4uLk5OTp6emgoKCNjIyOjY3wuGRkrON3d3ejo6N7e3vj4+PMzMxgXl64uLhkZGSDg4OhoaF1dHSnp6dzc3Nvbm7Jycmsq6vIyMi+vr7Kysp2dnalpaV1dXXl4eGBgYHOzs7n4+Pl5eWGhoZycXFqXl6Mi4u1tbWFhYXn5+dfX199fHyrq6t8fHzOzMzm4uKsrKwAZgCtra0AbQAfHx/GxMTk5eRubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud7vtmJ3dnaIiIhhqeJiquJ0dHR4eHjz8/N/fX2xsbEFnwcAjgD5+fmurq7Lycnv7++vr6/jAACuCAidnZ3Gw8PQzs6JiYnRz8+0tLRZWVnT09NlZWXZcAfc29tjYWHd3d3h4eFtbW2BgIB6eHh5d3d4dnZubW1mZGR/f395eHh2dHR0cXFsa2uQj4+KiYmDgoKJiIiLioqQkJBgYGCdnJycnJyfnZ3AwMC3t7enpqa5ubmIpsODnreNpr2Pp7+Opr+FnreAmrVigJzFxcW2trZ0ka6Pp8CQqsGOp8CPrMhSe6lynMySu+KCqs38u2PsrFbvtWDvtmHtr1nrqVG8ey+Ojo7GxsbKkD3vtWH8vGTIfTDmnkb1uWTgp1Vmse5UndxfpuFYoN5Rmtsub6vHx8c/hbxksO719fV4d3czdblGjtViq+ZVnNSVlZXBwcFnZmaPj4/Ly8toaGhZWFibm5t8e3uUkpKCaIlfAAAAAXRSTlMAQObYZgAAAnpJREFUeNrVk1V320AQRqVdtatVZNmJnUam2I5ds90wMzMzJ22SMjOlzMzMzMzMzPB3uqakD3noa++LzuxcfTuac0RR/wvDhmagnzp8aEz+vkkIGuEjLehv0qDG22fosSyLIIQyGQoeSQjzIhcgO4rxCek42JwxLmM8nzlhYhb0EylHOMovTMIWKWEynx0drSDodLqcnCkCxv6EmKk4V5qXJ83noDbYg1ZLnrEkQeMXFGiatKBAmgszp88IZwkIsXgmhsibUMjESGC254pZ3Oy4uFAfcdFFLI+8M8xhaMTNjS8uVhTxEhlHkEkAADKMedbK2ChqHmOSszLPEeQ5JAgC+T5iSKAAUYmNLqXmMwlYQJDjeA4iuyUxMV8vLCAlisUhC222RVQhzZh0ihDCYntZucHh6Lc4+SWeeukyJimplKJo1/IVK1eZKxJXV1YaHGuqHAZx7brq6vXmDRtddBKZkgbWGuWmWuXmLVvrDPUNDfWGbaJYq1SK23cAmvIKGmZnY1Nk467d5uY9LS1gb7JWG9lk2be/NSDQBw4eOtx25Oix4wkn4gE4eaq9/XTbmbPnsgJCaocek/XpnVXnL1zs7LykJJtkWdwRHhASLl+5qlJdu37j5q3bJCHiTleXSqW6e29AKEeYJ6th5d33HzxUqR4pJd5dogFh9OMnT9XqMc+ev6h5GUoSXvX0qEn9elB4I/CeN2Lfvnv/Qa3+6E8AAcHVLHcLHMfK9d2fnDqJJELkeRnPQ3evyycwRnfEZ2AHZeDLV6eCCMkA6ME3u9vI+AXGaGzt0/R+T/9R8jMlJSUs2WqN0vRpjIxPoOhB6ip+ieLvwfpf/ro/LpSF3AcioPEAAAAASUVORK5CYII=",
   "freezer3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAADAFBMVEUAAACCgoLa2tqzs7PS0tLR0dHV1dXU1NSKiorZ2dn39/fX19fQ0NDg4ODPz8/W1tbY2Njm5uaNjIyOjY3wuGRkrON3d3cAwAAA0QDMzMxgXl57e3u4uLhkZGSDg4OgoKB1dHSnp6cA/wCjo6Pi4uLk5ORzc3Nvbm7Jycmsq6vIyMi+vr7Kysrp6el2dnaioqKlpaV1dXXj4+OBgYHOzs7l5eWGhoZycXFqXl6Mi4u1tbWJi4mIjIiGjYaEj4SDkIOFhYX29/bz9/Pu9+7o+Ojf+N/a+Nq267fU1dTS1dJwvnFfX18A/wOf6p3m4uIfHx/b5Nfk5eTV1tXP0M9ubm7ZWwfCwsKHh4d0c3NxcHB6eXl2dXWRkZGPjo5tbGzSyso1NTWkpKSmpaWAgIDw8PBvb2+QqcCNpbzs7OySud7vtmJ3dnaIiIhhqeJiquJ0dHR4eHjn6efj6uPa6trO7M6+67+96r7L6cvY6Njg5+Dk5uTn5+fz8/PN183E3MSz37Sb3px3uniFsYaSqpKapJqeoZ6foJ99fXx+f3x4gnefuZ+v3696w3tZolmt3a6/2b/M18z5+fmetp6y3rOY2Zen6qi757zN5c3Z49ng4+Di4+LLycnv7++srKyisqK9270ub6uaJQfKkD3IHgBigJxGjtXmnkZ0ka5ynMy8ey8/hbxSe6nZcAdVnNSCqs3gp1WAmrUzdblviG/srFb8vGRmse7IfTBYoN5ZWFiIpsOPrMjH0MVRmtuAtYGbm5uVlZVoaGiFnrfH18emr6aas5rrqVGPrY+vr6/d3d3FxcX1uWSYqJiSu+JjYWHtr1lUndyepZ5fpuFiq+afnZ3Q19De5d7AwMCOpr+UkpKv3LDDxMDV2dVnZmba5drT19Pc29udnJz19fXFxMPvtWBksO7OzMxmZGR0cXGDnreBtoKipKLI2Mjn4+Pl4eGJiYnRz8+0tLStra3T09NlZWXh4eF5d3d/f39sa2uQj49gYGC3t7e5ubm2traPp8DGxsbHx8fhXx6XAAAAAXRSTlMAQObYZgAAAspJREFUeNpjYBgqgAMErG1s7ezt7WxtrDmgAC7vwAUEjk7OLq5ubq4uzk6OXBAgB5WX4xHU1dUtLCouKXV3LyuvqKwSBINqNjGwPDNjDTs7i4dnbV19g5dXY1NzS2ubvLw8Hw8bux4zRIE3q75Ce0dnV3ePj09vX/8ETw82NjYDPhZWQ6iCiayK4kAwafIUX9+p06bPmDnLyM9vNg8rK9QE4zmsc8WVlMTnzb/5cm/TsdMXXikr6+ubAE0QgypQYTkuoaQkcfj1kcULNx2q9fzEwsLO+oCVjQVsgj+zMSfbUwkguHVld0DA3aszZ6mqqr55+4idmwXshnfMjCz8700DA1UeBd2+fe+eR5AAJxMTkwArKze7GrM6A8MHZjk+dgGQEBt3EGtwMA/Qf0AVnGw8bCwh6oyhDDuYzVh5WNj4+bn52Vg0FM3NP0ryfAJyWUxYeT+rq69h8GdkljNS4QWC+xph4VKammcVtbhPgPhf4pgtLEIZGBi1k6O+ZitEmIdERkppPovSlBL6VhAdraDw/Ls2owXQlYxMajHCP2KF3zHmxEnFJyTES3EICcUKCwv9+MnEyABWIMb8IDHJIPHBZYXkaykpTL8slZUNkhQVf6fCFDDufJH+N+36wQ1LzE6aMjH9WZ4O5Kb93dUOU+CQIckKjFBJrajVK85kZq4TBoYkOztrhjRMgdmWzY9FRLLOHV0Z+w9ogsyirCwREZHHW+AKwllYuYFBw86XvW3ZKRGR9cKc4LBkgSvI2Xr+oqho7vY9C2L+qwJNWJWXJwrkP0EoeMjDDdJhIrZx6SVR0bVQE5hgCrST+XR4+PnZ+SSz92sZcXLKCHFzC3Bzs+nka0MUMMvqyIQxaTCFMd35oaUCVGDJxCTJJKmhI8sMVcAsK5taIJZ/wHtHyD4rKyt5SzU1Q7ECMVlmiAIGRgSIi5AWErqB4BOT6wC+P75tCiWnSQAAAABJRU5ErkJggg==",
-  "knob3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAD1BMVEUAAAAdHR2Dg4O0tLRZWVm9tvrfAAAAAXRSTlMAQObYZgAAACRJREFUeNpjYBgFQwkwMhJQwMREQAUzMwEFLCyMFLphFAwbAAA6CQAaYufRcwAAAABJRU5ErkJggg==",
+  "meter": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAJFBMVEUAAABgYGAvLjEhICJCQUQlJCaZmZnysFDR0b5Q5V2MWhz9/8fUn5ZkAAAAAXRSTlMAQObYZgAAAFNJREFUeNrt0jsOQCEIRFHhjR90//s12mDBw2jtqW8mkRjCc4hXZkDqJ/gGqqh+wGA/yMj3C6VsFmbgLKA1wHvmPBGJCN0dCknBCiJUNIPV+7vHOloKAj4qiX86AAAAAElFTkSuQmCC",
   "alarm": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAJ1BMVEUAAACsyvo8LoxyhsQVFRr1+PrS5fouKzMA0pIqdYtLR09mYmmU/4jN7/qxAAAAAXRSTlMAQObYZgAAAHZJREFUeNrtkYEKgCAMBfXN6az+/3vTVTBx9gN1lwR5zMAQPgVVdb2fD7UX9GD3OYvKADhHlckGsaoMagGpNkDkmQgbeIxBFZHav7YHaGsRQIvr7Qe4g7cJesQ0IXfWP0keNnCxd5E2xyHYy+QYFMfhvpPjj+EEGJcFX+OQIBMAAAAASUVORK5CYII=",
   "pipe3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAIVBMVEUAAAAfHx9ZWVmJiYkaGhocHBy4uLi5ubm3t7e0tLS1tbVl1wU5AAAAAXRSTlMAQObYZgAAADVJREFUeNpjYEAGjExszCwMeAAjEzshBRyEFHAys+JXwEVIAUFHDglfUO7NIREXo44cyqkaALZTAkl5c5EMAAAAAElFTkSuQmCC",
   "pipe5": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAALVBMVEUAAABZWVmJiYkfHx8aGhocHBwZGRm3t7e4uLi0tLS1tbW5ublBQUGZmZmXl5fXVpJwAAAAAXRSTlMAQObYZgAAAFpJREFUeNrtjkEKwCAMBBNjjMa2/3+ugfZgFcythdJh2dPALkAPYwkECyKKJ1RPyGuBUT3h/ZMPTCSbSJ6wEXM8E60mYQ93RuEQyUWvVCk6bYxMLwzqgZ8P0QCHFAKHzkX3YQAAAABJRU5ErkJggg==",
@@ -4351,13 +4538,17 @@ const KIT = {
   "gas:freon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAPFBMVEUAAAAYJDlGZZ6EsfBUd7h1n+GdmgAiM1Gg0P/9+i/AvQBiXwC+7v8nOlxMAABMIAA/OAAAOQA/AAAALADpt0ERAAAAAXRSTlMAQObYZgAAAQhJREFUeNqVkwtuxCAMROOxDQb67/3v2oFo1Sh4pXYipAAvZmyT4/i7aq2vS3xJ9+WijBBbQdbnJilQa7xQUesTIEJVAUTkgBglBg7JAJwA+FhqEvMAhTpHpFksQBlFNSSzgDgRjUBigh7hZ5qOxKUMgQqcgig43QFT+Xp7//j8FrUEKPw8bALOMzi9A72IPTyYlJ4AA7DpwYCRAGhlIlOjlIYNcLRW+lJpDb4BzI3IKTDjOwA2iVVeHsw4wQ3g2lxepZ6VhO0AxNXmvjl2QHz2YgErwm4SDvxG8D3NgWsEjL2d5eqhJPeB9WM3VgTWNLtSgzVc6j3bn8UsfdaRfZUnv+/jzzz+ox+qTQhz8O/mzwAAAABJRU5ErkJggg==",
   "gas:healium": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAPFBMVEUAAAAAJAgDZhoks0UIeCIboTqeAAAAMws60l3+DQDBAABjAABY8HsAOw1MAABMIAA/OAAAOQA/AAAALACLi886AAAAAXRSTlMAQObYZgAAAQhJREFUeNqVkwtuxCAMROOxDQb67/3v2oFo1Sh4pXYipAAvZmyT4/i7aq2vS3xJ9+WijBBbQdbnJilQa7xQUesTIEJVAUTkgBglBg7JAJwA+FhqEvMAhTpHpFksQBlFNSSzgDgRjUBigh7hZ5qOxKUMgQqcgig43QFT+Xp7//j8FrUEKPw8bALOMzi9A72IPTyYlJ4AA7DpwYCRAGhlIlOjlIYNcLRW+lJpDb4BzI3IKTDjOwA2iVVeHsw4wQ3g2lxepZ6VhO0AxNXmvjl2QHz2YgErwm4SDvxG8D3NgWsEjL2d5eqhJPeB9WM3VgTWNLtSgzVc6j3bn8UsfdaRfZUnv+/jzzz+ox+qTQhz8O/mzwAAAABJRU5ErkJggg==",
   "gas:water_vapor": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAPFBMVEUAAAASEhI1NjZsbm1AQkFeYF+WdHIZGhqGiIf21NK5l5VbOTekpqUdHh1MAABMIAA/OAAAOQA/AAAALABhGBavAAAAAXRSTlMAQObYZgAAAQhJREFUeNqVkwtuxCAMROOxDQb67/3v2oFo1Sh4pXYipAAvZmyT4/i7aq2vS3xJ9+WijBBbQdbnJilQa7xQUesTIEJVAUTkgBglBg7JAJwA+FhqEvMAhTpHpFksQBlFNSSzgDgRjUBigh7hZ5qOxKUMgQqcgig43QFT+Xp7//j8FrUEKPw8bALOMzi9A72IPTyYlJ4AA7DpwYCRAGhlIlOjlIYNcLRW+lJpDb4BzI3IKTDjOwA2iVVeHsw4wQ3g2lxepZ6VhO0AxNXmvjl2QHz2YgErwm4SDvxG8D3NgWsEjL2d5eqhJPeB9WM3VgTWNLtSgzVc6j3bn8UsfdaRfZUnv+/jzzz+ox+qTQhz8O/mzwAAAABJRU5ErkJggg==",
-  "tank": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAFVBMVEUAAADq6urd3d3IyMj///+AgICWlpa8TpJuAAAAAXRSTlMAQObYZgAAAHJJREFUeNrN01EOgCAMA1A2tt3/yEJIFQINxC/6uT6jBJfSJVGSXQ+huhGqQgIgNA1kDnIDxnoDoOnA4vEekDfY6TdsT3ED4JcFQHMKqMgAPACxKgMgedhClKHjt3YJnxLy9gVoFd+i1F5lHPi4S/Pkdx6LTQVtL+VhBwAAAABJRU5ErkJggg==",
   "pipe_scrubber": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAARVBMVEUAAADg4OC9vb37+/svKSkXExMmICBDQkKNjIwhhS5RdlkvLy80WTn5+fkA3hcwMDCbsqGVlpheX2MYFBSjprNkZGQuLi4JO5OPAAAAAXRSTlMAQObYZgAAAQZJREFUeNqVkwmOwyAMRcFAcELTSdJ27n/U8SdsVSjqfCHFlp+MF6LUVyKjowx9iOsMaOrHJRQlBvWBkqEHSAEpDqJTBtV4v4p/A8EFOQNgcpOcMASAhI+AEwEJoyKFcENAXTOkSRfgkuE2z7dhhvl+nzNA+oFKHwm+ZID7I4J7AlSXJU7c3rn9c3OybTJJsC/vZ8MzSRJz+0XCVZSfIG260UaTAKsXreWKpcYXHQFv98P6WsNSJLc5AMfztWeATXuFYXTh99fzKBm4HTXHLrw9dutTFySEMRiUfJgAaEaRrDNAzIxRy4cAYBpionsANk4AGaJhFTVSlUiyb74992kbvftf/Ph/+WwJbdaq+/QAAAAASUVORK5CYII=",
   "air_scrubber": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAh1BMVEUAAADLzdGlqbbu7u4VFRUQEBBwcHB0cYIgICDIyMi4uLig0asjIiYdHR0EXT+0z7wdqyS2trY+PT8hpS7T7teuz7gbrSZnd3YmoC4iISWSraRDQ0MfqSo44hVvb29sbGwEZTmD2yuWlpZubm5tbW0cHBwmJSmVlZUhICRzc3M8Oz5ycnIYGBi+cNvUAAAAAXRSTlMAQObYZgAAAQBJREFUeNrtkttOwzAMhhfby9ImrKXsXLbBxsbx/Z8PJ07TNiDEBZf8sizX/mrFlieTf/2tQDQPFpTVleguWBCM6zgLmgfzwiEBChCmI3GiJzj0QKGnJjlO9AQo4m9dlKVJjhOk4CbUSYCyLLRJbgBQ7MA/GpPcAFARyPYwBnjMoMX9gk1iTvaAwrCbarmydrWsZFFqAKAAa7up641dC9B1AH5ABCpb7/e1lQ5t2866KeCbDvrwdDxe4qIQvrxB33pdBdhiHBJ2Dzs2Hz3rg3PkIvCCnR6DIb6etGuaBLwRZvfwfnINUUMC0JZync9cJdcBH5RfoIeco5/PlOhX1/wJ8j8OlAvRIOIAAAAASUVORK5CYII=",
   "igniter": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAM1BMVEUAAAA1NTUmJiYXFxc9PT0pKSk6OjpERERGRkb/oQH/tAH/nAD/sgD/xAD/rgD/0AD/vQDJLriiAAAAAXRSTlMAQObYZgAAAJ1JREFUeNrlUlsKAzEIXF2N3e3z/qftGFkKyZTSz9IJIaKDjzHL8k9YZwwEVXXtcPW0JoIUjtdngjUcEMz6OxIcgbAiNCMEBDKeJRC3uYSnv7pU5KAlQnSTXc4qQUv0EU44ZRIdgItcZSvz6wzoAZ3d5C6PnJT18JoiwGVKRisd7I0O6Y+Smo/Z+i5ckIgJNW6T6OB6XPofPv2oH8cTafMEOoLEmKoAAAAASUVORK5CYII=",
   "switch": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAIVBMVEUAAAA9PT2MjIxgYGAmKTPS0tK/v782TTNCVzqZ5VBSpgKIa0IWAAAAAXRSTlMAQObYZgAAAEFJREFUeNrt0jEKACAMQ9FWo6ne/8CCSLd21cE3f8gSke+C6qKgHVGg5dAwAEggCzgG08DmtDSAWTrRtzhw/xNPWqlCAT22VKUdAAAAAElFTkSuQmCC",
   "sensor": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAD1BMVEUAAAAAAAAqKipGRkYA/wB4Q0n3AAAAAXRSTlMAQObYZgAAAD5JREFUeNpjYBgFAwEYIQC3PBMTExjjlIeagEsFUIKFkRkI8SggYAIjWD8zTmcS4wZmytxAMBwIh+QooAQAADRzAJlABxBWAAAAAElFTkSuQmCC",
   "floor": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAADFBMVEWAgIBRUlWZmZlAQUQJc9m/AAAAAHRSTlM2uXDMAAAALklEQVR42mNgQAXMBPgMjAT4owoGVAETMgDGHjqfmREZMDOj8xlG08NoekDiAwCDYwENXaEYngAAAABJRU5ErkJggg==",
+  "plating": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAGFBMVEU2NzotLTBNTU0hISYzMzNnZ2clJSqAgIAKs8N+AAAAAHRSTlM2uXDMAAAAYElEQVR42u2TQQ6AMAgEsWzp/38sarRAbOkDOic2mROwVDyImUpthgofb0F4hDwCHwaxgT+BXlTocxfoV6AtRGG6aoBlBAOLx9qrXr1F9tXJqtNmTcp7Ca6ssbya9R/mnB9BB68AoledAAAAAElFTkSuQmCC",
+  "box": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAABlBMVEUAAADc3Evtd2eQAAAAAXRSTlMAQObYZgAAADtJREFUeNpjYKAOYAQD4vnoImiSGMI45BESuOThMvRQgCd8GEYBNQHBoB4U6YFQoiWY7AlnHGKyGgUAAOLgAG3grGEwAAAAAElFTkSuQmCC",
+  "holofan": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAflBMVEXIbwBqOwCMTgBkOAD//8uVUwAAAADSdQDdewCqXwCoXgCOTwD/4VYxGwD/zCfQdADEbQCzZAD/1z4cDwD/6GU+IgBTLgD//8P//8j/lAD/sADogQBAJABZMgDqggD/lwDBbAD//5/whgD/+495RACRUQDOcwD/9oL//7vmgADbohnKAAAAAHRSTlM2uXDMAAABeUlEQVR42oWTiZaCMAxFU0BKK6gFZVFBHWf9/x+cvLQsntEzr54IvNs0KZTq2sWrF4pdXRN8Gz2VfWeCxM80KxPpSVlkt7Ej+JTBVguBzCjaruIAsNR6IYUpDDgAV8mg1vsSQ8IexAjYLQD28w2GhLxkAoBdAt7yY/8EKBf+hjPoEZAaFmtgcAL05btwnEExzzmmIuErFdp0Hwzk6qFP+LkKXZx7Bkoh5n1iv2SgPwMYkIGJeY+ZxQOKBgCHS6TIb++80YikossBwJEBL2VE0210DIAJM403ptsZMLu/IjMCFwZM2yYNtQklkEQAvoaBAfYYSJJPcQXQDAwC9FiCJxMFFyRKMVF/8C9rzsC/ttFTBnlZbj0Bt2RMEjL4D+bNA1giJNndQpH+ewCgv75JU9NQc2ds1yT3eQmpwWhiQDRemQm4pi/lAZsWRWVtIbHiP4m4TlcjUHUd/K6rHqIALrZp+nOSmYjVKcSiSFPLR68W4rksDu9/x/8XVnki6mvCuLkAAAAASUVORK5CYII=",
+  "projector": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAKlBMVEUAAABgXgYzMgbKsCCLdRv/0iAA//8jIyMAzP8Amf9lZWU0NDQAZv8AzMz7YVpNAAAAAXRSTlMAQObYZgAAAHRJREFUeNrtkrESwyAMQ7FkIDTJ//9uZJhSZ26X6E4Yo3f2Qimv/iVbekxaBMba2slMGAWQymNATcTHqm1yl8se3RfQFuDmEe0ZGFqxGQXM4ZZWdDgOuYNQu86b4ATdERW6JUAEIlcd43jIRXTMZ4TeH/N7XbITAdCEFd3PAAAAAElFTkSuQmCC",
+  "portable_pump": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAeFBMVEUAAAAvNZ8VFRUmJIs4SLNdceC5ubkjIiZxcXEuNZ4uNp0yXpI+PT/Ly8suOJsrUIMlKoYlMoAaVSBZc9ZWdswlJokqVX4ZTB4xYowiVCk0Vp43SbA2TKwWJBdccd1Vd8guOpksRo1TeMSD2yslM38iXCk1VKElJIqMLAM5AAAAAXRSTlMAQObYZgAAAMxJREFUeNrdk9cOwjAMRWs7xHRPVgd7/P8fklKoWuIKiQceOHn0yXV0pTjOXwEjhLkaAYIA2AMTAuvutAJLwlx355HAnwT1jTB65LtAMBsAZAuqa8j1Is8FRUhWArVXt3mxK/KFSUBBUODuD/HSPyYuWUUZweSGabzKVn7qyYLWIS6zU7Y+R4SSgKHW8eayaRNYXBFiUvprvzRvEAVDVTfXpl6QvOLZQ3Vjnkh4VKWIgwBtQb3KBg4QA2sFUo+ZItvCELbnxuCh/dMPdQcQ9wk6L9v0igAAAABJRU5ErkJggg==",
   "engine": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAADFBMVEUjIScSEhgzMTVGQ0fG7S0JAAAAAHRSTlM2uXDMAAAAQ0lEQVR42u3QywkAIAwD0CTdf2c/VLRSdIHmou9QAgFGxPlQQGqjf2iptew30ezBDm+/u/Xptmd3cNIdXTvUDrXD6QZA3QGRC5EE5gAAAABJRU5ErkJggg==",
   "rpd": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAASFBMVEUAAABCJiO4hDDetj0gIy0wNUZyRSrq24NQVWQXRBcxd0lfZn84Q2eswMB5h5lgqZIJaIfZ5+JGjmuPyL8MuseB6evO7u8LPV7mRzwgAAAAAXRSTlMAQObYZgAAAMhJREFUeNrtUNFywyAMsw04MQTSJlv7/386GZatD23e+rRJxx0Hsiyb6E+BVVXO/iWEaTpRcMeZIqa4EAd9KUhzqi4orRLYnvz3JLyUa6eKHP38qujQk0DRloojEzJHryJcw5bN55x81vADHr4aJN/27C+iEMsvYuy+kvd13bPPKS7CQgb02KGtgLVWFoWA4TzPyfXDgdjyhhC1toTArOjsVE4jA5HlbGalRK9TZO8UGKTvSc0+Pp0Jnm7sm438uKfL4J3+8T58AYcNBxfonMzsAAAAAElFTkSuQmCC",
   "wrench": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAFVBMVEUAAABBQ0lkaW8kJil2fYCNkpSBiYxWk54tAAAAAXRSTlMAQObYZgAAAGpJREFUeNrtkzEOwDAMAoMh/f+Tiyt16IDnDGXlFCxQ1jpHaE0At6SZqKpIPI9PBPZLJKAdwgRzPlFiAkzYLoi5BhFQrgJyRvvpykWf0f7OZdFyDxjrpJN+4kMsXjNBDtM++wsj0NOc8ydvgz4Brd0cWTcAAAAASUVORK5CYII=",
@@ -4451,9 +4642,9 @@ function solve() {
 
 const TILE = 32;
 const NETS = {
-  main: { color: '#ffd24a', name: ['Ana hat (sarı)', 'Main line (yellow)'] },
+  main: { color: '#a35cff', name: ['Ana hat (mor)', 'Main line (purple)'] },
   mix: { color: '#ffffff', name: ['Mixer hattı (gri)', 'Mixer line (grey)'] },
-  product: { color: '#5be36b', name: ['Ürün hattı (yeşil)', 'Product line (green)'] },
+  product: { color: '#ffc600', name: ['Ürün hattı (sarı)', 'Product line (yellow)'] },
   waste: { color: '#ff6b5c', name: ['Artık hattı (kırmızı)', 'Leftover line (red)'] },
 };
 const BITS = [1, 4, 2, 8];
@@ -4478,7 +4669,7 @@ function turned(layout, turns) {
 const CORNER = { igniter: 'translate(0 0) scale(.42)', sensor: 'translate(19 0) scale(.42)' };
 
 /** What lies below what. */
-const LEVEL = { floor: 0, pipe: 1, wall: 2, igniter: 4, sensor: 4 };
+const LEVEL = { floor: 0, pipe: 1, wall: 2, meter: 4, igniter: 4, sensor: 4, alarm: 4, switch: 4, holofan: 5 };
 const levelOf = ({ kind }) => LEVEL[kind] ?? 3;
 
 const image = (id, more = '') =>
@@ -4523,7 +4714,8 @@ function pictures(layout, item, stage) {
     }, 0);
     return image(`wall${near}`);
   }
-  if (['igniter', 'switch', 'alarm', 'sensor'].includes(kind)) return image(kind);
+  if (['igniter', 'switch', 'alarm', 'sensor', 'meter', 'holofan'].includes(kind))
+    return image(kind);
   const stubs = portsOf(item)
     .map((way) => {
       const net = netAt(layout, item, way);
@@ -4532,11 +4724,6 @@ function pictures(layout, item, stage) {
     .join('');
   if (kind === 'thermo')
     return `${stubs}${image(`${item.job || heatNow(stage) <= 293 ? 'freezer' : 'heater'}${dir}`)}`;
-  if (kind === 'tank')
-    return `${stubs}${image('tank')}${portsOf(item)
-      .filter((way) => netAt(layout, item, way))
-      .map((way) => image(`knob${way}`))
-      .join('')}`;
   if (kind === 'connector') {
     let top = '';
     if (dock) {
@@ -4550,7 +4737,9 @@ function pictures(layout, item, stage) {
 }
 
 /** Labels go to the side of a tile where no pipe is in the way, the next one below keeps its distance. */
-const LABEL_Y = { connector: 30, thermo: 30, mixer: 6, filter: 6, tank: 18 };
+const LABEL_Y = { connector: 30, thermo: 8, mixer: 6, filter: 6 };
+
+const BARE = new Set(Object.keys(LABEL_Y).concat('pump', 'volume', 'valve'));
 
 function drawMap(stage) {
   const layout = turned(layoutFor(stage.rig === 'ghettoBurn' ? 'ghetto' : stage.rig), state.turn);
@@ -4560,17 +4749,21 @@ function drawMap(stage) {
     .sort((a, b) => levelOf(a[0]) - levelOf(b[0]));
   const grid = Array.from({ length: w * h }, (_, i) => {
     const [x, y] = [i % w, Math.floor(i / w)];
-    return `<rect x="${x * TILE + 0.5}" y="${y * TILE + 0.5}" width="31" height="31" fill="#3f454f"/>`;
+    const here = layout.items.filter((item) => item.x === x && item.y === y);
+    // Pipes only show where the floor tile was pried up.
+    const open = here.some(({ kind }) => kind === 'pipe' || BARE.has(kind));
+    const box = here.some(({ dock, holds }) => dock || holds === 'reactor');
+    return `<g transform="translate(${x * TILE} ${y * TILE})">${image(open ? 'plating' : 'floor')}${box ? image('box') : ''}</g>`;
   }).join('');
   const drawn = items
     .map(([item, i]) => {
       const [name] = [T(itemInfo(item, stage).name)];
       const label = labelOf(item, stage);
       const spoken = label ? `${name}: ${T(label)}` : name;
-      // Pipes below a wall shine through, or nobody could see where they go.
-      const below = item.kind === 'wall' ? ' opacity=".8"' : '';
+      // The projector has a mode for holofans that are nearly clear.
+      const below = item.kind === 'holofan' ? ' opacity=".3"' : '';
       const corner = CORNER[item.kind] ?? '';
-      return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${item.kind === 'wall' || item.kind === 'floor' || item.kind === 'pipe' ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
+      return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${['wall', 'floor', 'holofan', 'pipe'].includes(item.kind) ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
     })
     .join('');
   const labels = items

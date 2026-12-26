@@ -90,9 +90,9 @@ function solve() {
 
 const TILE = 32;
 const NETS = {
-  main: { color: '#ffd24a', name: ['Ana hat (sarı)', 'Main line (yellow)'] },
+  main: { color: '#a35cff', name: ['Ana hat (mor)', 'Main line (purple)'] },
   mix: { color: '#ffffff', name: ['Mixer hattı (gri)', 'Mixer line (grey)'] },
-  product: { color: '#5be36b', name: ['Ürün hattı (yeşil)', 'Product line (green)'] },
+  product: { color: '#ffc600', name: ['Ürün hattı (sarı)', 'Product line (yellow)'] },
   waste: { color: '#ff6b5c', name: ['Artık hattı (kırmızı)', 'Leftover line (red)'] },
 };
 const BITS = [1, 4, 2, 8];
@@ -117,7 +117,7 @@ function turned(layout, turns) {
 const CORNER = { igniter: 'translate(0 0) scale(.42)', sensor: 'translate(19 0) scale(.42)' };
 
 /** What lies below what. */
-const LEVEL = { floor: 0, pipe: 1, wall: 2, igniter: 4, sensor: 4 };
+const LEVEL = { floor: 0, pipe: 1, wall: 2, meter: 4, igniter: 4, sensor: 4, alarm: 4, switch: 4, holofan: 5 };
 const levelOf = ({ kind }) => LEVEL[kind] ?? 3;
 
 const image = (id, more = '') =>
@@ -162,7 +162,8 @@ function pictures(layout, item, stage) {
     }, 0);
     return image(`wall${near}`);
   }
-  if (['igniter', 'switch', 'alarm', 'sensor'].includes(kind)) return image(kind);
+  if (['igniter', 'switch', 'alarm', 'sensor', 'meter', 'holofan'].includes(kind))
+    return image(kind);
   const stubs = portsOf(item)
     .map((way) => {
       const net = netAt(layout, item, way);
@@ -171,11 +172,6 @@ function pictures(layout, item, stage) {
     .join('');
   if (kind === 'thermo')
     return `${stubs}${image(`${item.job || heatNow(stage) <= 293 ? 'freezer' : 'heater'}${dir}`)}`;
-  if (kind === 'tank')
-    return `${stubs}${image('tank')}${portsOf(item)
-      .filter((way) => netAt(layout, item, way))
-      .map((way) => image(`knob${way}`))
-      .join('')}`;
   if (kind === 'connector') {
     let top = '';
     if (dock) {
@@ -189,7 +185,9 @@ function pictures(layout, item, stage) {
 }
 
 /** Labels go to the side of a tile where no pipe is in the way, the next one below keeps its distance. */
-const LABEL_Y = { connector: 30, thermo: 30, mixer: 6, filter: 6, tank: 18 };
+const LABEL_Y = { connector: 30, thermo: 8, mixer: 6, filter: 6 };
+
+const BARE = new Set(Object.keys(LABEL_Y).concat('pump', 'volume', 'valve'));
 
 function drawMap(stage) {
   const layout = turned(layoutFor(stage.rig === 'ghettoBurn' ? 'ghetto' : stage.rig), state.turn);
@@ -199,17 +197,21 @@ function drawMap(stage) {
     .sort((a, b) => levelOf(a[0]) - levelOf(b[0]));
   const grid = Array.from({ length: w * h }, (_, i) => {
     const [x, y] = [i % w, Math.floor(i / w)];
-    return `<rect x="${x * TILE + 0.5}" y="${y * TILE + 0.5}" width="31" height="31" fill="#3f454f"/>`;
+    const here = layout.items.filter((item) => item.x === x && item.y === y);
+    // Pipes only show where the floor tile was pried up.
+    const open = here.some(({ kind }) => kind === 'pipe' || BARE.has(kind));
+    const box = here.some(({ dock, holds }) => dock || holds === 'reactor');
+    return `<g transform="translate(${x * TILE} ${y * TILE})">${image(open ? 'plating' : 'floor')}${box ? image('box') : ''}</g>`;
   }).join('');
   const drawn = items
     .map(([item, i]) => {
       const [name] = [T(itemInfo(item, stage).name)];
       const label = labelOf(item, stage);
       const spoken = label ? `${name}: ${T(label)}` : name;
-      // Pipes below a wall shine through, or nobody could see where they go.
-      const below = item.kind === 'wall' ? ' opacity=".8"' : '';
+      // The projector has a mode for holofans that are nearly clear.
+      const below = item.kind === 'holofan' ? ' opacity=".3"' : '';
       const corner = CORNER[item.kind] ?? '';
-      return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${item.kind === 'wall' || item.kind === 'floor' || item.kind === 'pipe' ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
+      return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${['wall', 'floor', 'holofan', 'pipe'].includes(item.kind) ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
     })
     .join('');
   const labels = items

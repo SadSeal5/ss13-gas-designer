@@ -52,10 +52,10 @@ PORTED = {
     COMPONENTS + "binary_devices/volume_pump.dm": "/process_atmos",
     COMPONENTS + "trinary_devices/mixer.dm": "/process_atmos",
     COMPONENTS + "trinary_devices/filter.dm": "/process_atmos",
-    COMPONENTS + "tank.dm": "/process_atmos",
+    MODULE + "environmental/LINDA_system.dm": "/turf/open/can_atmos_pass",
     MACHINERY + "portable/pipe_scrubber.dm": ("/process_atmos", "/proc/scrub"),
     MACHINERY + "portable/canister.dm": "/process_atmos",
-    MODULE + "environmental/LINDA_turf_tile.dm": ("/super_conduct", "/finish_superconduction"),
+    MODULE + "environmental/LINDA_turf_tile.dm": ("/super_conduct", "/neighbor_conduct_with_src", "/finish_superconduction"),
     "code/game/machinery/igniter.dm": "/igniter/process",
     FUSION + "hfr_main_processes.dm": ("/proc/fusion_process", "/proc/moderator_fuel_process", "/proc/moderator_common_process"),
 }

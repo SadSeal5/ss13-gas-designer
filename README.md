@@ -10,8 +10,8 @@ by tile with the game's own sprites, with every setting, the items to get, the b
 | Setup | What it is |
 | --- | --- |
 | Ghetto gas | One canister on one tile is the reactor, Portable Pipe Scrubbers take the gas out of its pipe. No room, no scrubbers in the floor |
-| Expert | A sealed chamber of 3 tiles for tritium, one pressure tank for all other gases |
-| Professional Atmosian | A 3×3 burn chamber and a tank station for every gas, all at the same time |
+| Expert | One chamber of 3 tiles with ATMOS holofans around it for every gas. A valve makes a ring of its pipes: scrubbers, thermomachine, injector |
+| Professional Atmosian | 3×3 holofan chambers for tritium and BZ and a purple line with a thermomachine for every other gas, all at the same time |
 
 The **resource planner** (`gas_designer.html`) is the second page: the most efficient way to make any gas, mix or crystallizer product
 from the gas you have, with a map of atmospherics on MetaStation or DeltaStation. It draws no setups.
@@ -45,7 +45,7 @@ copy it to share a plan.
 
 ## Not covered
 
-- The setups are simulated, not tried on a server. Filling and carrying a scrubber are taken as 30 seconds each, building is not counted.
+- The setups are simulated, not tried on a server. The tiles below the holofans count as a vacuum: they stop gas, but not heat. Filling and carrying a scrubber are taken as 30 seconds each, building is not counted.
 - Setups for gases other than the ones in the list, for crystals and for the HFR.
 - In the resource planner: laying pipes and pump speed. Filling and emptying is taken as 30 seconds a batch.
 - Heat, iron and damage of the HFR. Its rates are theoretical upper limits, heating up is taken as 300 seconds a power level.

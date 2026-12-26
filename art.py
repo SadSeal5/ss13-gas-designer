@@ -611,13 +611,17 @@ CANISTERS = {
 STACKS = 'icons/obj/stack_objects.dmi'
 PARTS = 'icons/obj/devices/stock_parts.dmi'
 PLAIN = {
-    'tank': (MAP_ICONS, '/obj/machinery/atmospherics/components/tank'),
     'pipe_scrubber': (PIPES + 'atmos.dmi', 'pipe_scrubber_active'),
     'air_scrubber': (PIPES + 'atmos.dmi', 'scrubber_1'),
     'igniter': ('icons/obj/machines/floor.dmi', 'igniter1'),
     'switch': ('icons/obj/machines/wallmounts.dmi', 'button'),
     'sensor': ('icons/obj/wallmounts.dmi', 'gsensor1'),
     'floor': ('icons/turf/floors.dmi', 'floor'),
+    'plating': ('icons/turf/floors.dmi', 'plating'),
+    'box': ('icons/turf/decals.dmi', 'box'),
+    'holofan': ('icons/effects/holosigns.dmi', 'holo_firelock'),
+    'projector': ('icons/obj/devices/tool.dmi', 'signmaker_atmos'),
+    'portable_pump': (PIPES + 'atmos.dmi', 'siphon_1'),
     'engine': ('icons/turf/floors.dmi', 'engine'),
     'rpd': ('icons/obj/tools.dmi', 'rpd'),
     'wrench': ('icons/obj/tools.dmi', 'wrench'),
@@ -662,8 +666,9 @@ def kit(game):
     for i, facing in enumerate(FACING):
         for name, state in ('heater', ''), ('freezer', '/freezer/on'):
             draw(f'{name}{i}', (ATMOS + 'thermomachine.dmi', 'pipe', facing, None), (MAP_ICONS, UNARY + 'thermomachine' + state, S, None))
-        draw(f'knob{i}', (PIPES + 'stationary_canisters_misc.dmi', 'knob', facing, None))
     alarm = 'icons/obj/machines/wallmounts.dmi'
+    meter = PIPES + 'meter.dmi'
+    draw('meter', (meter, 'meter_base', S, None), (meter, 'pressure2_3', S, None), (meter, 'buttons2', S, None))
     draw('alarm', (alarm, 'alarmp', S, None), (alarm, 'alarm0', S, None))
     for links in range(1, 16):
         if links & (links - 1):

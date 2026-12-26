@@ -1,10 +1,12 @@
 // The three setups, played in half second ticks with the devices that stand in them.
 //
 //   ghetto  one canister is the reactor, Portable Pipe Scrubbers take the gas out of its pipe
-//   expert  a sealed chamber of three tiles with a passive vent and two scrubbers in the floor
-//   pro     a 3x3 burn chamber and a pressure tank station for every other gas, all at the same time
+//   expert  one sealed chamber of three tiles for everything. An open valve makes a ring of its pipes:
+//           the scrubber sucks the gas in, a thermomachine cools or heats it, the injector blows it back
+//   pro     a 3x3 burn chamber, a 3x3 chamber with such a ring for BZ and a line with a thermomachine for
+//           every other gas, all at the same time
 //
-// Rewritten from datum_pipeline.dm, passive_vent.dm, vent_scrubber.dm, pipe_scrubber.dm, filter.dm, thermomachine.dm
+// Rewritten from datum_pipeline.dm, outlet_injector.dm, vent_scrubber.dm, pipe_scrubber.dm, filter.dm, thermomachine.dm
 // and the heat that a floor takes in LINDA_turf_tile.dm.
 import { DATA } from './data.js';
 import { layoutOf, netOf, portsOf } from './layouts.js';
@@ -31,6 +33,8 @@ const ARM = D.UNARY_PIPE_VOLUME;
 const CANISTER = 2000;
 const IGNITER_TICKS = 4;
 const SCRUBBER_LIMIT = 25 * D.ONE_ATMOSPHERE;
+/** A scrubber in the floor stops at this pressure in its pipe. */
+const INTAKE_LIMIT = 50 * D.ONE_ATMOSPHERE;
 /** The least a scrubber in the floor takes of a gas. */
 const LEAST = 0.01;
 export const MIXER_LIMIT = D.MAX_OUTPUT_PRESSURE;
@@ -108,6 +112,14 @@ const PARTS = {
     // Everything leaves the tank: the product to the side, the rest straight on.
     state.took(take(mix, 1), mix.temperature);
   },
+  /** Everything in the port of the injector goes into the room, whatever the pressure is. */
+  injector(mix, part, set, state) {
+    if (set.inject) state.inject(take(mix, 1), mix.temperature);
+  },
+  intake(mix, part, set, state) {
+    if (set.siphon) state.siphon(mix, part.at);
+    react(mix);
+  },
   feed(mix, part, set, state) {
     if (!set.feed || state.pressure >= VOLUME_PUMP_LIMIT) return;
     pour(mix, set.feed, ROOM);
@@ -161,15 +173,16 @@ function shareTiles(tiles, neighbors) {
 const BUILDS = {
   ghetto: () => layoutOf.ghetto(),
   ghettoBurn: () => layoutOf.ghetto(),
-  burn3: () => layoutOf.burn3(),
+  chamber3: () => layoutOf.chamber(1, 4),
+  chamber9: () => layoutOf.chamber(3, 2),
   burn9: () => layoutOf.burn9(),
 };
-/** `station4x1`: four gases go into one pressure tank. */
+/** `line3`: a line for three gases. */
 export const layoutFor = (id) => {
   const [, gases] = id.match(/^mixing(\d)$/) ?? [];
   if (gases) return layoutOf.mixing(Number(gases));
-  const [, docks, tanks] = id.match(/^station(\d)x(\d)$/) ?? [];
-  return docks ? layoutOf.station(Number(docks), Number(tanks)) : BUILDS[id]();
+  const [, docks] = id.match(/^line(\d)$/) ?? [];
+  return docks ? layoutOf.line(Number(docks)) : BUILDS[id]();
 };
 
 function buildRig(id) {
@@ -177,18 +190,21 @@ function buildRig(id) {
   const has = (wanted) => layout.items.find(({ kind }) => kind === wanted);
   // The pipe that the thermomachine or the injector of the reaction is on.
   const heart = has('injector') ?? layout.items.find(({ kind, job }) => kind === 'thermo' && !job);
-  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0]);
+  const ring = layout.items.some(({ job }) => job === 'ring');
+  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0], ring);
   const parts = [{ kind: 'pipe', volume: arms * ARM }];
   const add = (kind, volume, more) => parts.push({ kind, volume, ...more });
-  for (const [{ kind, holds, job }] of ports) {
-    if (kind === 'tank') add('vessel', D.CELL_VOLUME);
-    else if (holds === 'reactor') {
-      if (id === 'ghetto') add('vessel', CANISTER);
+  const scrubbing = layout.items.filter(({ kind }) => kind === 'scrubber');
+  for (const [item] of ports) {
+    const { kind, holds, job } = item;
+    if (holds === 'reactor') {
+      if (id !== 'ghettoBurn') add('vessel', CANISTER);
     } else if (holds === 'scrubber') add('scrubber', PORT, { job });
     else if (kind === 'connector') continue;
     else if (kind === 'volume') add('feed', PORT);
     else if (kind === 'thermo') add(kind, PORT);
-    else if (kind === 'filter') add(kind, PORT);
+    else if (kind === 'filter' || kind === 'injector') add(kind, PORT);
+    else if (kind === 'scrubber') add('intake', PORT, { at: scrubbing.indexOf(item) });
     else add('port', kind === 'mixer' ? MIXER_PORT : PORT);
   }
   const floor = layout.items.filter(({ kind }) => kind === 'floor');
@@ -205,7 +221,24 @@ function buildRig(id) {
   const places = parts.map(({ volume }) => volume);
   if (room) places.push(D.CELL_VOLUME);
   const volume = floor.length ? floor.length * D.CELL_VOLUME : net;
-  return { id, layout, parts, room, net, volume, biggest: Math.max(...places) / volume };
+  // The gas goes round between the room and the pipes, that is why a tile never has its full share.
+  let share = Math.max(...places) / volume;
+  const still = ring && Math.max(...parts.map(({ volume: v }) => v)) / net;
+  if (ring) {
+    const near = room.scrubbers.reduce(
+      (sum, [i]) =>
+        sum +
+        floor.filter(
+          ({ x, y }) =>
+            Math.abs(x - floor[i].x) < 2 && Math.abs(y - floor[i].y) < 2,
+        ).length,
+      0,
+    );
+    const into = ((PORT / D.CELL_VOLUME) * near) / floor.length;
+    const out = PORT / net;
+    share = out / (into + out) / floor.length;
+  }
+  return { id, layout, parts, room, ring, net, volume, biggest: share, still };
 }
 
 const built = new Map();
@@ -215,20 +248,26 @@ export function rigOf(id) {
 }
 /** The biggest share of the gas that is in one place. Reactions count their least moles there. */
 export const biggest = (id) => rigOf(id).biggest;
+/** The same while the gas stays in the pipes of a ring. */
+export const biggestInPipes = (id) => rigOf(id).still || biggest(id);
 
 /**
  * Plays a rig that was filled at room temperature. `phases` are what the player does one after another:
- * { heat, feed, scrub, until(state) }, a phase ends when `until` is true or after `ticks`.
+ * { heat, feed, scrub, inject, siphon, until(state) }, a phase ends when `until` is true or after `ticks`.
+ * A rig with a ring is filled through its pipes, any other chamber right away.
  */
 export function playRig(id, fill, phases, tier = 1) {
-  const { room, net: netVolume, parts: shapes } = rigOf(id);
+  const { room, ring, net: netVolume, parts: shapes } = rigOf(id);
   const parts = shapes.map((part) => ({
     ...part,
     tank: createMix({}, ROOM, CANISTER),
   }));
-  let net = createMix(room ? {} : fill, ROOM, netVolume);
+  const piped = !room || (ring && !phases[0].feed);
+  let net = createMix(piped ? fill : {}, ROOM, netVolume);
   const tiles = room
-    ? room.floor.map(() => createMix(scale(fill, 1 / room.floor.length), ROOM))
+    ? room.floor.map(() =>
+        createMix(piped ? {} : scale(fill, 1 / room.floor.length), ROOM),
+      )
     : [];
   const reach = (i, far) =>
     tiles.flatMap((_, j) => {
@@ -262,11 +301,23 @@ export function playRig(id, fill, phases, tier = 1) {
       for (const gas in moles)
         this.used[gas] = (this.used[gas] ?? 0) + moles[gas];
     },
+    inject(moles, temperature) {
+      pour(tiles[room.middle], moles, temperature);
+    },
+    /** A scrubber that takes everything. */
+    siphon(mix, which) {
+      if (pressure(mix) >= INTAKE_LIMIT) return;
+      for (const i of scrubbers[which].covers)
+        pour(mix, take(tiles[i], PORT / D.CELL_VOLUME), tiles[i].temperature);
+    },
     inside: (gas) =>
       tiles.reduce(
         (sum, tile) => sum + (tile.moles[gas] ?? 0),
         net.moles[gas] ?? 0,
       ),
+    /** Without what is left in the pipes. */
+    inRoom: (gas) =>
+      tiles.reduce((sum, tile) => sum + (tile.moles[gas] ?? 0), 0),
     made(gas) {
       return this.inside(gas) + (this.out[gas] ?? 0);
     },
@@ -275,6 +326,7 @@ export function playRig(id, fill, phases, tier = 1) {
   const measure = () => {
     state.main = room ? tiles[room.middle] : net;
     state.temperature = state.main.temperature;
+    state.net = net;
     state.pressure = pressure(net);
     const now = Math.max(pressure(state.main), state.pressure);
     state.maxTemperature = Math.max(state.maxTemperature, state.temperature);

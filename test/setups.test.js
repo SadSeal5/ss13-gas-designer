@@ -14,23 +14,24 @@ import {
   VERDICTS,
 } from '../src/guide.js';
 import { KIT } from '../src/kit.js';
-import { armsOf, back, joined, layoutOf, portsOf } from '../src/layouts.js';
-import { MELTS, MIXER_LIMIT, rigOf } from '../src/rigs.js';
+import { armsOf, back, joined, layoutOf, portsOf, STEP } from '../src/layouts.js';
+import { MELTS, MIXER_LIMIT, playRig, rigOf } from '../src/rigs.js';
 import { design, SETUPS, TARGETS } from '../src/setups.js';
 
 const TURKISH = /[çğışöüÇĞİŞÖÜ]/;
 const LAYOUTS = {
   ghetto: layoutOf.ghetto(),
-  burn3: layoutOf.burn3(),
+  chamber3: layoutOf.chamber(1, 4),
+  chamber9: layoutOf.chamber(3, 2),
   burn9: layoutOf.burn9(),
-  station2: layoutOf.station(2, 3),
-  station3: layoutOf.station(3, 1),
-  station4: layoutOf.station(4, 1),
+  line2: layoutOf.line(2),
+  line3: layoutOf.line(3),
+  line4: layoutOf.line(4),
   mixing2: layoutOf.mixing(2),
   mixing7: layoutOf.mixing(7),
 };
 /** Mounted on a wall or lying on the floor, where a pipe device can be as well. */
-const LOOSE = ['igniter', 'sensor', 'switch', 'alarm', 'wall', 'floor'];
+const LOOSE = ['igniter', 'sensor', 'switch', 'alarm', 'holofan', 'floor', 'meter'];
 
 for (const id in LAYOUTS)
   test(`${id} fits together`, () => {
@@ -49,9 +50,7 @@ for (const id in LAYOUTS)
         assert.ok(armsOf(layout, item).length > 1, `${where} goes on`);
       for (const dir of item.kind === 'pipe' ? [] : portsOf(item)) {
         const others = joined(layout, item, dir);
-        // A tank only opens the ports it needs.
-        if (item.kind !== 'tank' || others.length)
-          assert.equal(others.length, 1, `${where}, port ${dir}`);
+        assert.equal(others.length, 1, `${where}, port ${dir}`);
         for (const other of others)
           if (other.kind !== 'pipe')
             assert.ok(joined(layout, other, back(dir)).includes(item), where);
@@ -60,22 +59,37 @@ for (const id in LAYOUTS)
   });
 
 test('chambers are closed', () => {
-  for (const id of ['burn3', 'burn9'])
-    for (const { kind, x, y } of LAYOUTS[id].items)
+  for (const [id, size] of [['chamber3', 3], ['chamber9', 9], ['burn9', 9]]) {
+    const { items } = LAYOUTS[id];
+    const is = (kinds, x, y) =>
+      items.some((o) => kinds.includes(o.kind) && o.x === x && o.y === y);
+    for (const { kind, x, y } of items) {
       if (kind === 'floor')
-        for (let dx = -1; dx <= 1; dx++)
-          for (let dy = -1; dy <= 1; dy++)
-            assert.ok(
-              LAYOUTS[id].items.some(
-                (other) =>
-                  ['wall', 'floor'].includes(other.kind) &&
-                  other.x === x + dx &&
-                  other.y === y + dy,
-              ),
-              id,
-            );
-  assert.equal(rigOf('burn3').room.floor.length, 3);
-  assert.equal(rigOf('burn9').room.floor.length, 9);
+        for (const [dx, dy] of STEP)
+          assert.ok(is(['floor', 'holofan'], x + dx, y + dy), id);
+      // Gas and heat stay away from everything that is not a pipe.
+      if (kind === 'holofan')
+        assert.ok(
+          items.every(
+            (o) =>
+              o.x !== x || o.y !== y || ['pipe', 'holofan'].includes(o.kind),
+          ),
+          id,
+        );
+      if (kind === 'alarm' || kind === 'switch') assert.ok(is(['wall'], x, y), id);
+    }
+    assert.equal(rigOf(id).room.floor.length, size);
+  }
+});
+
+test('a ring only takes in what it gets', () => {
+  const fill = { n2: 1000 };
+  const state = playRig('chamber3', fill, [
+    { heat: 100, inject: true, siphon: true, ticks: 200 },
+  ]);
+  assert.ok(Math.abs(state.inside('n2') - 1000) < 1e-6);
+  assert.ok(state.inRoom('n2') > 300 && state.inRoom('n2') < 900);
+  assert.ok(Math.abs(state.temperature - 100) < 5);
 });
 
 function checkPair(pair, where) {
