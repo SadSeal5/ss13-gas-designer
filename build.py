@@ -1,9 +1,9 @@
-"""Builds gas_designer.html out of src/ and the atmos code of the game.
+"""Builds gas_setup_designer.html and gas_designer.html out of src/ and the atmos code of the game.
 
-    python build.py path/to/game            # write src/data.js and gas_designer.html
+    python build.py path/to/game            # write src/data.js and the pages
     python build.py path/to/game --check    # fail if they are out of date
     python build.py path/to/game --accept   # the changed procs below were ported to src/
-    python build.py                         # only pack src/ into gas_designer.html again
+    python build.py                         # only pack src/ into the pages again
 
 Numbers (gases, defines, requirements, recipes) are read from the DM files on every build.
 The procs that use them are rewritten in src/ by hand, ported.json has the fingerprints
@@ -21,7 +21,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MODULE = "code/modules/atmospherics/"
-FUSION = MODULE + "machinery/components/fusion/"
+MACHINERY = MODULE + "machinery/"
+COMPONENTS = MACHINERY + "components/"
+FUSION = COMPONENTS + "fusion/"
 RECIPES = MODULE + "machinery/components/gas_recipe_machines/"
 CRYSTALLIZER = RECIPES + "crystallizer.dm"
 ELECTROLYZER = MODULE + "machinery/components/electrolyzer/electrolyzer_reactions.dm"
@@ -43,9 +45,27 @@ PORTED = {
     ELECTROLYZER: "/react",
     CRYSTALLIZER: ("/proc/inject_gases", "/proc/internal_check", "/proc/heat_calculations", "/process_atmos"),
     THERMOMACHINE: ("/RefreshParts", "/process_atmos"),
+    MACHINERY + "datum_pipeline.dm": ("/datum/pipeline/process", "/proc/reconcile_air"),
+    COMPONENTS + "unary_devices/outlet_injector.dm": "/process_atmos",
+    COMPONENTS + "unary_devices/vent_scrubber.dm": "/proc/scrub",
+    COMPONENTS + "binary_devices/pump.dm": "/process_atmos",
+    COMPONENTS + "binary_devices/volume_pump.dm": "/process_atmos",
+    COMPONENTS + "trinary_devices/mixer.dm": "/process_atmos",
+    COMPONENTS + "trinary_devices/filter.dm": "/process_atmos",
+    COMPONENTS + "tank.dm": "/process_atmos",
+    MACHINERY + "portable/pipe_scrubber.dm": ("/process_atmos", "/proc/scrub"),
+    MACHINERY + "portable/canister.dm": "/process_atmos",
+    MODULE + "environmental/LINDA_turf_tile.dm": ("/super_conduct", "/finish_superconduction"),
+    "code/game/machinery/igniter.dm": "/igniter/process",
     FUSION + "hfr_main_processes.dm": ("/proc/fusion_process", "/proc/moderator_fuel_process", "/proc/moderator_common_process"),
 }
 MODULES = ("data.js", "reactions.js", "stages.js", "planner.js")
+SETUP = ("data.js", "reactions.js", "stages.js", "layouts.js", "rigs.js", "setups.js", "guide.js")
+# Page -> its template, style, engine and the scripts that need the page.
+PAGES = {
+    "gas_setup_designer.html": ("setup.html", "setup.css", SETUP, ("kit.js", "setup.js")),
+    "gas_designer.html": ("index.html", "style.css", MODULES, ("art.js", "ui.js")),
+}
 
 OPERATORS = {
     ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
@@ -212,7 +232,7 @@ def extract() -> dict:
         tanks[key] = float(amount)
 
     used = set()
-    for name in MODULES[1:]:
+    for name in {*MODULES, *SETUP} - {"data.js"}:
         if (HERE / "src" / name).exists():
             used |= set(re.findall(r"\bD\.([A-Z][A-Z0-9_]+)", (HERE / "src" / name).read_text(encoding="utf-8")))
     numbers = define.numbers()
@@ -242,22 +262,33 @@ def current_ports() -> dict[str, str]:
     return {name: mark for path, wanted in PORTED.items() for name, mark in procs(path, wanted).items()}
 
 
-def bundle(data: str) -> str:
+def shared(engine: str) -> str:
+    """The files of an engine end up in one scope, so every name in it can only be used once."""
+    names = re.findall(r"^(?:const|let|function|class) (\w+)", engine, re.M)
+    if twice := sorted({name for name in names if names.count(name) > 1}):
+        sys.exit(f"In more than one file of src/: {', '.join(twice)}")
+    return engine
+
+
+def bundle(name: str, data: str) -> str:
     """One page that also works from the disk: no modules, no requests."""
+    template, style, engine, ui = PAGES[name]
 
     def script(name: str) -> str:
         text = data if name == "data.js" else (HERE / "src" / name).read_text(encoding="utf-8")
         text = re.sub(r"^import\b.*?;\n", "", text, flags=re.M | re.S)
-        return re.sub(r"^export (?=const|function|class)", "", text, flags=re.M).strip()
+        text = re.sub(r"^export \{.*?\};\n", "", text, flags=re.M | re.S)
+        text = re.sub(r"^export (?=const|function|class)", "", text, flags=re.M).strip()
+        return text
 
-    page = (HERE / "src/index.html").read_text(encoding="utf-8")
+    page = (HERE / "src" / template).read_text(encoding="utf-8")
     parts = {
-        "STYLE": (HERE / "src/style.css").read_text(encoding="utf-8").strip(),
-        "ENGINE": "\n\n".join(map(script, MODULES)),
-        "UI": script("art.js") + "\n\n" + script("ui.js"),
+        "STYLE": (HERE / "src" / style).read_text(encoding="utf-8").strip(),
+        "ENGINE": shared("\n\n".join(map(script, engine))),
+        "UI": "\n\n".join(map(script, ui)),
     }
-    for name, text in parts.items():
-        page = page.replace(f"/*{name}*/", text)
+    for part, text in parts.items():
+        page = page.replace(f"/*{part}*/", text)
     return page
 
 
@@ -272,9 +303,10 @@ def main() -> None:
     if not args.game:
         if args.check or args.accept:
             parser.error("this needs the folder of the game code")
-        page = HERE / "gas_designer.html"
-        page.write_text(bundle(data_file.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
-        print(f"Wrote {page.name}")
+        for name in PAGES:
+            page = bundle(name, data_file.read_text(encoding="utf-8"))
+            (HERE / name).write_text(page, encoding="utf-8", newline="\n")
+            print(f"Wrote {name}")
         return
     game = args.game
     if not (game / MODULE).is_dir():
@@ -291,7 +323,7 @@ def main() -> None:
         print(f"Changed since it was ported to src/: {name}")
 
     data = "// Written by build.py, do not edit.\nexport const DATA = " + json.dumps(extract(), indent=2) + ";\n"
-    outputs = {data_file: data, HERE / "gas_designer.html": bundle(data)}
+    outputs = {data_file: data, **{HERE / name: bundle(name, data) for name in PAGES}}
     stale = [p for p, text in outputs.items() if not p.exists() or p.read_text(encoding="utf-8") != text]
     if args.check:
         for path in stale:

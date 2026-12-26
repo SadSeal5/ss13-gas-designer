@@ -1,9 +1,12 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>Gas Designer</title>
-<link rel="canonical" href="gas_designer.html">
-<!-- The settings of a shared plan are in the hash, keep them. -->
-<script>location.replace(`gas_designer.html${location.hash}`)</script>
-<a href="gas_designer.html">Gas Designer</a>
+<title>Gas Setup Designer</title>
+<link rel="canonical" href="gas_setup_designer.html">
+<!-- The settings of a shared plan are in the hash. Links from before there were setups belong to the resource planner. -->
+<script>
+const old = location.hash.length > 1 && !location.hash.includes('setup=');
+location.replace(`${old ? 'gas_designer.html' : 'gas_setup_designer.html'}${location.hash}`);
+</script>
+<a href="gas_setup_designer.html">Gas Setup Designer</a>
 </html>

@@ -956,8 +956,8 @@ function heatingOf(step, env) {
   if (beyond === 'cold')
     return {
       how: L(
-        'Uzaya açılan ısı değiştirici borularla soğut',
-        'Cool it with heat exchange pipes in space',
+        'Daha iyi parçalı bir termomakineyle soğut',
+        'Cool it with a thermomachine with better parts',
       ),
       warn: warning(
         L(
@@ -965,8 +965,8 @@ function heatingOf(step, env) {
           'A thermomachine cannot cool this far.',
         ),
         L(
-          `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
-          `The lowest with T${env.tier} parts is ${kelvin(min)}. Run the gas through heat exchange pipes in space or install better micro-lasers.`,
+          `T${env.tier} parçalarla en düşük ${kelvin(min)}. Daha iyi micro-laser tak: T3 ile 13 K olur. Uzaydaki ısı değiştirici borular 22,7 K'in altına inemez.`,
+          `The lowest with T${env.tier} parts is ${kelvin(min)}. Install better micro-lasers: T3 gets to 13 K. Heat exchange pipes in space cannot get below 22.7 K.`,
         ),
       ),
     };

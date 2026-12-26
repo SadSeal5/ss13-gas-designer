@@ -1,8 +1,9 @@
 """Draws the pictures of the page from the game's own maps and icons.
 
     python art.py path/to/game [object_tree.xml]
+    python art.py path/to/game --kit
 
-Writes img/*.png and src/art.js. The types come from BYOND's compiler (dm.exe -o), which only reads the game;
+The first writes img/*.png and src/art.js for the resource planner, the second src/kit.js for the setups. --kit does not need BYOND. The types come from BYOND's compiler (dm.exe -o), which only reads the game;
 give its output as a file to skip that step.
 """
 import base64
@@ -583,8 +584,105 @@ def sprites_of(game, types, icons):
     return out
 
 
+# --- The pieces of the setups ---------------------------------------------------------------------
+
+ATMOS = 'icons/obj/machines/atmospherics/'
+PIPES = 'icons/obj/pipes_n_cables/'
+MAP_ICONS = 'icons/map_icons/objects.dmi'
+UNARY = '/obj/machinery/atmospherics/components/unary/'
+PORTABLE = '/obj/machinery/portable_atmospherics/canister'
+# In the order of src/layouts.js.
+FACING = [N, E, S, W]
+TURNED = {
+    'pump': [('binary_devices.dmi', 'pump_on-1')],
+    'volume': [('binary_devices.dmi', 'volpump_on-1')],
+    'valve': [('binary_devices.dmi', 'mvalve_off-1')],
+    'mixer': [('trinary_devices.dmi', 'mixer_on-0')],
+    'filter': [('trinary_devices.dmi', 'filter_on-0')],
+    'injector': [('unary_devices.dmi', 'inje_cap'), ('unary_devices.dmi', 'inje_on')],
+    'scrubber': [('unary_devices.dmi', 'scrub_cap'), ('unary_devices.dmi', 'scrub_wide')],
+    'connector': [('unary_devices.dmi', 'connector'), ('unary_devices.dmi', 'connector_cap')],
+}
+CANISTERS = {
+    'empty': '', 'o2': '/oxygen', 'n2': '/nitrogen', 'co2': '/carbon_dioxide', 'plasma': '/plasma', 'n2o': '/nitrous_oxide', 'bz': '/bz',
+    'tritium': '/tritium', 'pluoxium': '/pluoxium', 'nitrium': '/nitrium', 'hypernoblium': '/nob', 'freon': '/freon', 'healium': '/healium',
+    'water_vapor': '/water_vapor',
+}
+STACKS = 'icons/obj/stack_objects.dmi'
+PARTS = 'icons/obj/devices/stock_parts.dmi'
+PLAIN = {
+    'tank': (MAP_ICONS, '/obj/machinery/atmospherics/components/tank'),
+    'pipe_scrubber': (PIPES + 'atmos.dmi', 'pipe_scrubber_active'),
+    'air_scrubber': (PIPES + 'atmos.dmi', 'scrubber_1'),
+    'igniter': ('icons/obj/machines/floor.dmi', 'igniter1'),
+    'switch': ('icons/obj/machines/wallmounts.dmi', 'button'),
+    'sensor': ('icons/obj/wallmounts.dmi', 'gsensor1'),
+    'floor': ('icons/turf/floors.dmi', 'floor'),
+    'engine': ('icons/turf/floors.dmi', 'engine'),
+    'rpd': ('icons/obj/tools.dmi', 'rpd'),
+    'wrench': ('icons/obj/tools.dmi', 'wrench'),
+    'welder': ('icons/obj/tools.dmi', 'welder'),
+    'crowbar': ('icons/obj/tools.dmi', 'crowbar'),
+    'screwdriver': ('icons/obj/tools.dmi', 'screwdriver_caravan'),
+    'multitool': ('icons/obj/devices/tool.dmi', 'multitool'),
+    'analyzer': ('icons/obj/devices/scanner.dmi', 'analyzer'),
+    'iron': (STACKS, 'sheet-metal_3'),
+    'plasteel': (STACKS, 'sheet-plasteel_3'),
+    'glass': (STACKS, 'sheet-glass_3'),
+    'rods': (STACKS, 'rods'),
+    'cable': (STACKS, 'coil', '#FF4444'),
+    'matter_bin': (PARTS, 'matter_bin'),
+    'laser1': (PARTS, 'micro_laser'),
+    'laser3': (PARTS, 'ultra_high_micro_laser'),
+    'laser4': (PARTS, 'quadultra_micro_laser'),
+    'bin3': (PARTS, 'super_matter_bin'),
+    'bin4': (PARTS, 'bluespace_matter_bin'),
+    'igniter_part': ('icons/obj/devices/new_assemblies.dmi', 'igniter'),
+    'board': ('icons/obj/devices/circuitry_n_data.dmi', 'circuit_board', '#F1A45A'),
+}
+
+
+def kit(game):
+    """Every piece in the directions that a setup uses it, without BYOND."""
+    icons, pictures = Icons(game), {}
+
+    def draw(name, *layers):
+        canvas = Canvas(32, 32)
+        for file, state, facing, color in layers:
+            if not icons.has(file, state):
+                sys.exit(f'{file} has no {state}')
+            canvas.paint(icons.get(file, state, facing), 0, 0, rgba(color))
+        pictures[name] = 'data:image/png;base64,' + base64.b64encode(write_png(canvas.rows)).decode()
+
+    for name, layers in TURNED.items():
+        for i, facing in enumerate(FACING):
+            # A valve has two directions only.
+            turned = {S: N, W: E}.get(facing, facing) if name == 'valve' else facing
+            draw(f'{name}{i}', *((ATMOS + file, state, turned, None) for file, state in layers))
+    for i, facing in enumerate(FACING):
+        for name, state in ('heater', ''), ('freezer', '/freezer/on'):
+            draw(f'{name}{i}', (ATMOS + 'thermomachine.dmi', 'pipe', facing, None), (MAP_ICONS, UNARY + 'thermomachine' + state, S, None))
+        draw(f'knob{i}', (PIPES + 'stationary_canisters_misc.dmi', 'knob', facing, None))
+    alarm = 'icons/obj/machines/wallmounts.dmi'
+    draw('alarm', (alarm, 'alarmp', S, None), (alarm, 'alarm0', S, None))
+    for links in range(1, 16):
+        if links & (links - 1):
+            draw(f'pipe{links}', (PIPES + '!pipes_bitmask.dmi', f'{links}_3', S, None))
+    for joined in range(16):
+        draw(f'wall{joined}', ('icons/turf/walls/reinforced_wall.dmi', f'reinforced_wall-{joined}', S, None))
+    for gas, path in CANISTERS.items():
+        draw('gas:' + gas, (MAP_ICONS, PORTABLE + path, S, None))
+    for name, (file, state, *color) in PLAIN.items():
+        draw(name, (file, state, S, color[0] if color else None))
+    text = '// Written by art.py --kit, do not edit.\nexport const KIT = ' + json.dumps(pictures, indent=2) + ';\n'
+    open(os.path.join(HERE, 'src', 'kit.js'), 'w', encoding='utf-8', newline='\n').write(text)
+    print(len(pictures), 'pictures,', len(text) // 1024, 'KB')
+
+
 def main():
     game = sys.argv[1]
+    if '--kit' in sys.argv:
+        return kit(game)
     if len(sys.argv) > 2:
         lines = open(sys.argv[2], encoding='utf-8', errors='replace')
     else:

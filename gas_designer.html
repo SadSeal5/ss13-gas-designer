@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gas Designer</title>
+<title>Gas resource planner</title>
 <meta name="description" content="Finds the most efficient way to make any gas, mix or crystallizer product in Space Station 13 atmospherics. In English and Turkish.">
 <style>
 :root {
@@ -705,12 +705,13 @@ h2 .sprite {
 <div class="layout">
   <form class="rail" id="form" autocomplete="off">
     <header>
-      <h1>Gas Designer</h1>
+      <h1>Gas resource planner</h1>
       <div id="lang" role="group" aria-label="Language / Dil">
         <button type="button" data-lang="en" lang="en">English</button>
         <button type="button" data-lang="tr" lang="tr">Türkçe</button>
       </div>
     </header>
+    <p><a href="gas_setup_designer.html" data-tr="Kurulum çizen sayfaya geç">Go to the page that draws setups</a></p>
     <fieldset class="kinds">
       <legend data-tr="Ne üretilecek?">What to make?</legend>
       <label><input type="radio" name="type" value="gas"><span data-tr="Tek gaz">One gas</span></label>
@@ -809,6 +810,7 @@ const DATA = {
     "MIASTER_STERILIZATION_TEMP": 443.15,
     "MINIMUM_HEAT_CAPACITY": 0.0003,
     "MINIMUM_MOLE_COUNT": 0.01,
+    "MINIMUM_TEMPERATURE_FOR_SUPERCONDUCTION": 373.15,
     "MIN_DEVIATION_RATE": 0.9,
     "MIN_PROGRESS_AMOUNT": 3,
     "MOLAR_ACCURACY": 0.0001,
@@ -824,6 +826,7 @@ const DATA = {
     "NITRIUM_FORMATION_ENERGY": 100000,
     "NITRIUM_FORMATION_TEMP_DIVISOR": 2985.2,
     "NOBLIUM_FORMATION_ENERGY": 20000000.0,
+    "ONE_ATMOSPHERE": 101.325,
     "OXYGEN_BURN_RATIO_BASE": 1.4,
     "PLASMA_BURN_RATE_DELTA": 9,
     "PLASMA_MINIMUM_BURN_TEMPERATURE": 373.15,
@@ -844,6 +847,8 @@ const DATA = {
     "T0C": 273.15,
     "T20C": 293.15,
     "TCMB": 2.7,
+    "UNARY_PIPE_VOLUME": 35,
+    "VOLUME_PUMP_MAX_OUTPUT_PRESSURE": 9000,
     "WATER_VAPOR_CONDENSATION_POINT": 303.15,
     "WATER_VAPOR_DEPOSITION_POINT": 200,
     "ZAUKER_DECOMPOSITION_ENERGY": 460,
@@ -5337,8 +5342,8 @@ function heatingOf(step, env) {
   if (beyond === 'cold')
     return {
       how: L(
-        'Uzaya açılan ısı değiştirici borularla soğut',
-        'Cool it with heat exchange pipes in space',
+        'Daha iyi parçalı bir termomakineyle soğut',
+        'Cool it with a thermomachine with better parts',
       ),
       warn: warning(
         L(
@@ -5346,8 +5351,8 @@ function heatingOf(step, env) {
           'A thermomachine cannot cool this far.',
         ),
         L(
-          `T${env.tier} parçalarla en düşük ${kelvin(min)}. Gazı uzaydaki ısı değiştirici borulardan geçir ya da daha iyi micro-laser tak.`,
-          `The lowest with T${env.tier} parts is ${kelvin(min)}. Run the gas through heat exchange pipes in space or install better micro-lasers.`,
+          `T${env.tier} parçalarla en düşük ${kelvin(min)}. Daha iyi micro-laser tak: T3 ile 13 K olur. Uzaydaki ısı değiştirici borular 22,7 K'in altına inemez.`,
+          `The lowest with T${env.tier} parts is ${kelvin(min)}. Install better micro-lasers: T3 gets to 13 K. Heat exchange pipes in space cannot get below 22.7 K.`,
         ),
       ),
     };

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gas Setup Designer</title>
+<meta name="description" content="Simple atmospherics setups for Space Station 13, drawn tile by tile with every setting.">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body>
+<header class="band top">
+	<div class="head"><h1>Gas setup designer</h1><div class="seg" id="lang" role="group" aria-label="Language / Dil"><button data-lang="en" lang="en">English</button><button data-lang="tr" lang="tr">Türkçe</button></div></div>
+	<p data-tr="Hangi gazdan ne kadar istediğini yaz; en basit üç kurulumu oyundaki parçalarla çizsin, bütün ayarlarını versin.">Say how much of which gas you want. It draws the three simplest setups with the pieces of the game and gives every setting.</p>
+	<div class="box" id="wanted"></div>
+	<div class="row sets" id="sets"></div>
+	<div class="row">
+		<div class="seg" id="tier" role="group" aria-label="Thermomachine parts" data-tr-label="Thermomachine parçaları"><span data-tr="Thermomachine parçaları">Thermomachine parts</span><button data-tier="1">T1</button><button data-tier="2">T2</button><button data-tier="3">T3</button><button data-tier="4">T4</button></div>
+	</div>
+</header>
+<main>
+	<nav class="band modes" id="modes" aria-label="Choose a setup" data-tr-label="Kurulum seçimi"></nav>
+	<section class="band stages" id="stages" aria-label="Choose a gas to make" data-tr-label="Yapılacak gazı seç"></section>
+	<section class="band stage" id="stage">
+		<div>
+			<svg id="map" role="group" aria-label="Plan of the setup, north is up" data-tr-label="Kurulum planı, üst kenar kuzey"></svg>
+			<div class="legend" id="legend"></div>
+			<div class="tools"><button id="turn" data-tr="Planı 90° döndür">Rotate plan 90°</button><button id="copy" data-tr="Tarifi kopyala">Copy recipe</button></div>
+		</div>
+		<div>
+			<div id="stats"></div>
+			<div id="info" aria-live="polite"></div>
+		</div>
+	</section>
+	<div id="rest">
+		<section class="band"><h2 id="run-title"></h2><ol class="steps" id="run"></ol></section>
+		<section class="band alt"><h2 data-tr="Bütün aşamaların ayarları">Settings of every stage</h2><div id="cards"></div></section>
+		<section class="band"><h2 data-tr="Gereken eşyalar ve yapılar">Items and structures you need</h2><div id="shop"></div></section>
+		<section class="band alt"><h2 data-tr="Kurulum sırası">Build order</h2><ol class="steps" id="build"></ol></section>
+	</div>
+	<footer class="band foot">
+		<p data-tr="Süreler ve miktarlar PsychonautStation kodundan yazılmış bir simülasyondan gelir; oyunda biraz farklı çıkabilir.">Times and amounts come from a simulation written from the game code of PsychonautStation; they can differ a little in the game.</p>
+		<p><a href="gas_designer.html" data-tr="Kaynak planlayıcı">Resource planner</a> <span data-tr="diğer gazları, crystallizer ürünlerini ve HFR'yi hesaplar ama kurulum çizmez.">covers the other gases, crystallizer products and the HFR, but draws no setup.</span></p>
+		<p><span data-tr="Çizimler /tg/station ikonlarıdır (CC BY-SA 3.0).">The pictures are /tg/station icons (CC BY-SA 3.0).</span> <a href="https://github.com/SadSeal5/ss13-gas-designer" data-tr="Kaynak kod: AGPL-3.0">Source code: AGPL-3.0</a></p>
+	</footer>
+</main>
+<script>
+/*ENGINE*/
+</script>
+<script type="module">
+/*UI*/
+</script>
+</body>
+</html>
