@@ -18,6 +18,7 @@ söyler.
 - [Gazlar](#gazlar)
 - [Karışımı solumak](#karışımı-solumak)
 - [Güvenlik](#güvenlik)
+- [Borudaki eski gaz](#borudaki-eski-gaz)
 - [Bir şey ters giderse](#bir-şey-ters-giderse)
 - [Kaynak planlayıcı](#kaynak-planlayıcı)
 - [Çevrimdışı kullanım ve plan paylaşma](#çevrimdışı-kullanım-ve-plan-paylaşma)
@@ -31,7 +32,8 @@ söyler.
    ekle ya da hazır karışımlardan birine bas.
 2. Thermomachine'lerindeki parçayı seç: T1 ile T4 arası. Bir gaz daha iyisini isterse sayfa söyler.
 3. Bir kurulum seç: Ghetto gas, Uzman ya da Professional Atmosian. Süresi sekmenin üstünde yazar.
-4. Aşamaları soldan sağa yap. Her aşamanın haritası, ayarları ve işaretleyebileceğin adımları var.
+4. Aşamaları soldan sağa yap. Harita kuracağın her şeyi gösterir ve değişmez, sadece o aşamanın istasyonu
+   parlar. Her aşamanın ayarları ve işaretleyebileceğin adımları var.
 5. Haritada bir parçaya tıklayınca ne olduğu ve nasıl ayarlanacağı çıkar. "Planı 90° döndür" haritayı odana uydurur.
 6. Malzeme listesi ve inşa sırası sayfanın altındadır. "Tarifi kopyala" bütün adımları yazı olarak kopyalar, örneğin oyundaki bir kâğıda
    yapıştırmak için.
@@ -43,10 +45,11 @@ Süreler sayfanın açıldığı karışım ve T1 parçalar içindir; yalnızca 
 | | Ghetto gas | Uzman | Professional Atmosian |
 | --- | --- | --- | --- |
 | Reaksiyon nerede | tek karoda bir canister | 3 karoluk tek oda | iki 3×3 oda ve üç mor hat |
-| Süre | yaklaşık 58 dakika | yaklaşık 40 dakika | yaklaşık 14 dakika |
+| Süre | yaklaşık 75 dakika | yaklaşık 49 dakika | yaklaşık 17 dakika |
 | Yer | 8×5 karo | 9×6 karo | 9×7, 5×10, iki tane 7×4 ve 8×4 karo |
 | Thermomachine | 1 | 1 | 7 |
 | Holofan projektörü | yok | 2 | 4 |
+| Portable Pipe Scrubber | 3 | 1, temizlik için | yok |
 | Çalışma şekli | gazlar sırayla | gazlar sırayla | bütün gazlar aynı anda |
 
 Karışım yapan her kurulum bir de küçük bir karıştırma hattı ister: üç gaz için 4×2 karo.
@@ -75,17 +78,13 @@ ATMOS holofan'larla çevrili tek oda bütün gazları yapar.
 
 ### Professional Atmosian
 
-Tritium için 3×3 oda, beş scrubber tritium'u, ikisi egzozu çeker:
+![Professional Atmosian](docs/pro.tr.png)
 
-![Tritium odası](docs/pro-tritium.tr.png)
+Bütün istasyonlar bir kez kurulur, aşamalar arasında hiçbir şey sökülmez. Her gazın kendi boruları vardır.
 
-BZ için 3×3 oda, çünkü BZ ne kadar geniş yerdeyse o kadar hızlı oluşur:
-
-![BZ odası](docs/pro-bz.tr.png)
-
-Diğer her gaz için mor bir hat: canister'lar, bir thermomachine, reaksiyonun olduğu canister ve bir filter:
-
-![Mor hat](docs/pro-line.tr.png)
+- **Tritium:** 3×3 oda; beş scrubber tritium'u, ikisi egzozu çeker.
+- **BZ:** 3×3 oda, çünkü BZ ne kadar geniş yerdeyse o kadar hızlı oluşur.
+- **Diğer her gaz:** mor bir hat; canister'lar, bir thermomachine, reaksiyonun olduğu canister ve bir filter.
 
 ## Gazlar
 
@@ -122,15 +121,28 @@ hesaplar. Açılıştaki karışım için:
 - Hardsuit giy ve internals kullan. Bir şeyi açmadan önce her hattı analyzer ile kaçağa karşı kontrol et.
 - Odanın iki köşesinde birer duvar bırak ya da odayı bir duvarın yanına kur. Air alarm ve igniter düğmesi duvara asılır.
 
+## Borudaki eski gaz
+
+Söktüğün canister arkasında gaz bırakır: yanındaki mixer ya da pompanın girişinde 336 mol'e kadar. Bu gaz sıradaki canister'a karışır. Ghetto
+reaktöründe 100 mol eski oksijen, Nitrium'un 7.000 K yerine 36.000 K'e çıkmasına yeter; canister 10.000 K'de erir.
+
+- **Ghetto gas ve Uzman** bütün gazlar için aynı boruları kullanır. Her aşama temizlikle başlar: gazı değişen her connector'a, bütün gazları
+  seçili bir Portable Pipe Scrubber'ı birkaç saniye tak. Adımlar hangileri olduğunu yazar, süresi hesaba katılmıştır.
+- **Professional Atmosian** temizlik istemez. Bir istasyonun boruları başka gaz görmez.
+- Tritium ateşinden sonra önce mixer'ı kapat, injector mor boruyu boşaltsın. Yoksa içinde plazma ve oksijen kalır.
+- 5 mol Hyper-Noblium bile 20 K'in üstünde bütün reaksiyonları durdurur. Kurulumu yeniden kullanmadan önce iyi temizle.
+- Yapılacak miktarlara geride kalan gaz eklenmiştir.
+
 ## Bir şey ters giderse
 
 | Gördüğün | Yapacağın |
 | --- | --- |
 | Yan yana iki boru birleşti | Her hattı haritadaki rengine boya, farklı renkler birleşmez |
 | Tritium çıkmıyor | Oksijen az. Plazmanın 96 katından fazla oksijen kalsın |
-| Ateş yanmıyor | Önce injector borusundaki oksijen bitmeli, bir dakika sürebilir. Igniter ile düğmenin ID'si aynı mı, bak |
+| Ateş yanmıyor | Igniter ile düğmenin ID'si aynı mı, mixer hâlâ %100 oksijende mi, bak |
 | Hyper-Noblium oluşmuyor | Gaz 15 K'in altında olmalı. T1 ve T2 thermomachine bunu yapamaz, T3 13 K'e iner |
 | Nitrium azalıyor | 343 K'in altında, oksijen varken bozulur. 400 K'de dur ve çek |
+| Reaksiyon başlamıyor ya da fazla ısınıyor | Boruda eski gaz var, yukarıya bak |
 | BZ yavaşladı | 313 K'i geçmiş ya da basınç yüksek. Soğut, tek seferde daha az gaz kullan |
 | Air alarm başka yeri gösteriyor | Multitool ile önce air sensor'a, sonra kilidi açık alarm'a tıkla |
 | Pipe Scrubber durdu | 2533 kPa'da dolmuştur. Boşaltma connector'ında boşalt |
@@ -169,8 +181,8 @@ Kodun düzeni, testler ve oyun kodu değişince ne yapılacağı İngilizce READ
 
 ## Neler yok
 
-- Kurulumlar simülasyonla denendi, sunucuda denenmedi. Holofan karoları vakum sayılır. Doldurma ve scrubber taşıma 30'ar saniye alınır, inşa
-  süresi sayılmaz.
+- Kurulumlar simülasyonla denendi, sunucuda denenmedi. Holofan karoları vakum sayılır. Doldurma ve scrubber taşıma 30'ar, connector
+  temizleme 20 saniye alınır, inşa süresi sayılmaz.
 - Listede olmayan gazlar, kristaller ve HFR için kurulum yok.
 
 Kaynak planlayıcının sınırları İngilizce README'de: [Not covered](README.md#not-covered).

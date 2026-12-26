@@ -5,19 +5,20 @@ import {
   gasAt,
   isIdle,
   itemInfo,
+  jobOf,
   labelOf,
   nameOf,
   rigName,
   runSteps,
   SETUP_TEXT,
   shopping,
+  siteOf,
   stageTitle,
   timeText,
   VERDICTS,
 } from './guide.js';
 import { KIT } from './kit.js';
 import { armsOf, back, joined, portsOf, STEP } from './layouts.js';
-import { layoutFor } from './rigs.js';
 import { CANISTER_MOLES, design, SETUPS, TARGETS } from './setups.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -78,9 +79,14 @@ function save() {
 }
 
 let plans = {};
+/** The map of every setup. */
+let sites = {};
 function solve() {
   plans = Object.fromEntries(
     SETUPS.map((setup) => [setup, design(setup, state.wanted, state.tier)]),
+  );
+  sites = Object.fromEntries(
+    SETUPS.filter((setup) => !plans[setup].failed).map((setup) => [setup, siteOf(plans[setup])]),
   );
   const stages = plans[state.setup].stages ?? [];
   state.stage = Math.min(state.stage, Math.max(0, stages.length - 1));
@@ -100,7 +106,7 @@ const BITS = [1, 4, 2, 8];
 /** A layout after `turns` quarter turns to the right. */
 function turned(layout, turns) {
   if (!turns) return layout;
-  const { w, h, items } = turned(layout, turns - 1);
+  const { w, h, items, stations } = turned(layout, turns - 1);
   return {
     w: h,
     h: w,
@@ -109,6 +115,13 @@ function turned(layout, turns) {
       x: h - 1 - item.y,
       y: item.x,
       ...(item.dir === undefined ? {} : { dir: (item.dir + 1) % 4 }),
+    })),
+    stations: stations.map((box) => ({
+      ...box,
+      x: h - box.y - box.h,
+      y: box.x,
+      w: box.h,
+      h: box.w,
     })),
   };
 }
@@ -189,39 +202,52 @@ const LABEL_Y = { connector: 30, thermo: 8, mixer: 6, filter: 6 };
 
 const BARE = new Set(Object.keys(LABEL_Y).concat('pump', 'volume', 'valve'));
 
-function drawMap(stage) {
-  const layout = turned(layoutFor(stage.rig === 'ghettoBurn' ? 'ghetto' : stage.rig), state.turn);
+/** The map stays the same in every stage, only the station of the stage is lit. */
+function drawMap(active) {
+  const plan = plans[state.setup];
+  const layout = turned(sites[state.setup], state.turn);
   const { w, h } = layout;
-  const items = layout.items
-    .map((item, i) => [item, i])
-    .sort((a, b) => levelOf(a[0]) - levelOf(b[0]));
-  const grid = Array.from({ length: w * h }, (_, i) => {
-    const [x, y] = [i % w, Math.floor(i / w)];
-    const here = layout.items.filter((item) => item.x === x && item.y === y);
-    // Pipes only show where the floor tile was pried up.
-    const open = here.some(({ kind }) => kind === 'pipe' || BARE.has(kind));
-    const box = here.some(({ dock, holds }) => dock || holds === 'reactor');
-    return `<g transform="translate(${x * TILE} ${y * TILE})">${image(open ? 'plating' : 'floor')}${box ? image('box') : ''}</g>`;
-  }).join('');
-  const drawn = items
-    .map(([item, i]) => {
-      const [name] = [T(itemInfo(item, stage).name)];
-      const label = labelOf(item, stage);
-      const spoken = label ? `${name}: ${T(label)}` : name;
-      // The projector has a mode for holofans that are nearly clear.
-      const below = item.kind === 'holofan' ? ' opacity=".3"' : '';
-      const corner = CORNER[item.kind] ?? '';
-      return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${['wall', 'floor', 'holofan', 'pipe'].includes(item.kind) ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
-    })
-    .join('');
-  const labels = items
-    .map(([item]) => {
-      const label = labelOf(item, stage);
-      if (!label) return '';
-      const low = LABEL_Y[item.kind] ?? 28;
-      return `<text x="${item.x * TILE + 16}" y="${item.y * TILE + low}">${html(T(label))}</text>`;
-    })
-    .join('');
+  const drawStation = (box, station) => {
+    const stage = jobOf(box, active);
+    const lit = box.stages.includes(active);
+    const mine = layout.items.map((item, i) => [item, i]).filter(([item]) => item.station === station);
+    const items = mine.toSorted((a, b) => levelOf(a[0]) - levelOf(b[0]));
+    const grid = Array.from({ length: box.w * box.h }, (_, i) => {
+      const [x, y] = [box.x + (i % box.w), box.y + Math.floor(i / box.w)];
+      const here = mine.map(([item]) => item).filter((item) => item.x === x && item.y === y);
+      // Pipes only show where the floor tile was pried up.
+      const open = here.some(({ kind }) => kind === 'pipe' || BARE.has(kind));
+      const crate = here.some(({ dock, holds }) => dock || holds === 'reactor');
+      return `<g transform="translate(${x * TILE} ${y * TILE})">${image(open ? 'plating' : 'floor')}${crate ? image('box') : ''}</g>`;
+    }).join('');
+    const drawn = items
+      .map(([item, i]) => {
+        const [name] = [T(itemInfo(item, stage).name)];
+        const label = labelOf(item, stage);
+        const spoken = label ? `${name}: ${T(label)}` : name;
+        // The projector has a mode for holofans that are nearly clear.
+        const below = item.kind === 'holofan' ? ' opacity=".3"' : '';
+        const corner = CORNER[item.kind] ?? '';
+        return `<g class="item${isIdle(item, stage) ? ' idle' : ''}${state.item === i ? ' on' : ''}" data-item="${i}" transform="translate(${item.x * TILE} ${item.y * TILE}) ${corner}" ${['wall', 'floor', 'holofan', 'pipe'].includes(item.kind) ? '' : `tabindex="0" role="button" aria-label="${html(spoken)}"`}><g${below}>${pictures(layout, item, stage)}</g><rect class="hit" x="1" y="1" width="30" height="30" rx="2"/></g>`;
+      })
+      .join('');
+    const labels = items
+      .map(([item]) => {
+        const label = labelOf(item, stage);
+        if (!label) return '';
+        const low = LABEL_Y[item.kind] ?? 28;
+        return `<text x="${item.x * TILE + 16}" y="${item.y * TILE + low}">${html(T(label))}</text>`;
+      })
+      .join('');
+    const numbers = box.stages.map((one) => plan.stages.indexOf(one) + 1);
+    const title =
+      numbers.length > 1
+        ? `${numbers[0]}–${numbers.at(-1)}. ${T(rigName(box.id, box.stages))}${lit ? `: ${T(stageTitle(stage))}` : ''}`
+        : `${numbers[0]}. ${T(stageTitle(stage))}`;
+    return `<g class="station${lit ? ' lit' : ''}"><rect class="frame" x="${box.x * TILE - 1}" y="${box.y * TILE - 1}" width="${box.w * TILE + 2}" height="${box.h * TILE + 2}"/>${grid}${drawn}${labels}<text class="title" x="${box.x * TILE}" y="${box.y * TILE - 6}">${html(title)}</text></g>`;
+  };
+  // The frame of the lit station lies above the others.
+  const stations = layout.stations.map(drawStation).join('');
   const filters = Object.entries(NETS)
     .map(([id, { color }]) => {
       const [r, g, b] = [1, 3, 5].map((at) =>
@@ -231,9 +257,11 @@ function drawMap(stage) {
     })
     .join('');
   const map = $('#map');
-  map.setAttribute('viewBox', `-1 -11 ${w * TILE + 2} ${h * TILE + 12}`);
+  map.setAttribute('viewBox', `-2 -34 ${w * TILE + 4} ${h * TILE + 36}`);
+  // Never so small that nobody can read it: a wide map scrolls on a phone.
+  map.style.minWidth = `${Math.min(w, 16) * 38}px`;
   const north = [L('kuzey', 'north'), L('batı', 'west'), L('güney', 'south'), L('doğu', 'east')][state.turn];
-  map.innerHTML = `<defs>${filters}</defs><text x="${(w * TILE) / 2}" y="-4">${north}</text>${grid}${drawn}${labels}`;
+  map.innerHTML = `<defs>${filters}</defs><text x="${(w * TILE) / 2}" y="-26">↑ ${north}</text>${stations}`;
   const used = [...new Set(layout.items.filter(({ net }) => net).map(({ net }) => net))];
   $('#legend').innerHTML = used
     .map((net) => `<span><i style="background:${NETS[net].color}"></i>${T(NETS[net].name)}</span>`)
@@ -266,8 +294,7 @@ function iconOf(item, stage) {
 const picture = (id) => `<img class="tile" src="${KIT[id]}" alt="">`;
 
 function drawInfo(stage) {
-  const layout = layoutFor(stage.rig === 'ghettoBurn' ? 'ghetto' : stage.rig);
-  const item = layout.items[state.item];
+  const item = sites[state.setup].items[state.item];
   if (!item) {
     $('#info').innerHTML = `<h3>${L('Bir parçaya tıkla', 'Click a part')}</h3><p>${T(SETUP_TEXT[state.setup].about)}</p>`;
     return;
@@ -464,6 +491,16 @@ function drawStage() {
     `How to make ${stage.gas === 'mix' ? 'the mix' : T(stageTitle(stage))}`,
   );
   $('#run').innerHTML = list(runSteps(stage));
+  showStation();
+}
+
+/** On a phone the map is wider than the screen. */
+function showStation() {
+  const box = $('#yard');
+  const lit = $('#map .lit .frame');
+  if (!lit || box.scrollWidth <= box.clientWidth) return;
+  const [a, b] = [lit.getBoundingClientRect(), box.getBoundingClientRect()];
+  box.scrollLeft += a.left - b.left - Math.max(0, (b.width - a.width) / 2);
 }
 
 function draw() {
@@ -541,9 +578,13 @@ document.addEventListener('change', ({ target }) => {
 function choose(node) {
   if (!node) return;
   state.item = Number(node.dataset.item);
-  const stage = plans[state.setup].stages[state.stage];
-  drawMap(stage);
-  drawInfo(stage);
+  const { stages } = plans[state.setup];
+  const { stations, items } = sites[state.setup];
+  const station = stations[items[state.item].station];
+  // A click on another station goes to its stage.
+  const stage = jobOf(station, stages[state.stage]);
+  state.stage = stages.indexOf(stage);
+  drawStage();
 }
 
 async function copy(button) {

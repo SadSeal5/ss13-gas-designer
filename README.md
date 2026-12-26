@@ -18,6 +18,7 @@ It is for [/tg/station](https://github.com/tgstation/tgstation) based Space Stat
 - [The gases](#the-gases)
 - [Breathing the mix](#breathing-the-mix)
 - [Safety](#safety)
+- [Old gas in the pipes](#old-gas-in-the-pipes)
 - [When something goes wrong](#when-something-goes-wrong)
 - [The resource planner](#the-resource-planner)
 - [Using it offline and sharing plans](#using-it-offline-and-sharing-plans)
@@ -32,7 +33,8 @@ It is for [/tg/station](https://github.com/tgstation/tgstation) based Space Stat
    ×, add others, or press one of the ready-made mixes.
 2. Choose the parts in your thermomachines, T1 to T4. If a gas needs better ones, the page says so.
 3. Choose a setup: Ghetto gas, Expert or Professional Atmosian. The time is on each tab.
-4. Go through the stages from left to right. Every stage shows the map, its settings and its steps with boxes to tick.
+4. Go through the stages from left to right. The map shows everything you have to build and stays the same, the
+   station of the stage is lit. Every stage has its settings and its steps with boxes to tick.
 5. Click a part of the map to read what it is and how to set it. "Rotate plan 90°" turns the map to fit your room.
 6. The shopping list and the build order are further down. "Copy recipe" copies all steps as text, for example for a note in the game.
 
@@ -44,10 +46,11 @@ counted.
 | | Ghetto gas | Expert | Professional Atmosian |
 | --- | --- | --- | --- |
 | Reaction in | one canister on one tile | one chamber of 3 tiles | two 3×3 chambers and three purple lines |
-| Time | about 58 minutes | about 40 minutes | about 14 minutes |
+| Time | about 75 minutes | about 49 minutes | about 17 minutes |
 | Room | 8×5 tiles | 9×6 tiles | 9×7, 5×10, two 7×4 and 8×4 tiles |
 | Thermomachines | 1 | 1 | 7 |
 | Holofan projectors | none | 2 | 4 |
+| Portable Pipe Scrubbers | 3 | 1, for cleaning | none |
 | Works on | one gas after the other | one gas after the other | all gases at the same time |
 
 Every setup that makes a mix also needs a small mixing line, 4×2 tiles for three gases.
@@ -76,17 +79,13 @@ One chamber with ATMOS holofans around it makes every gas.
 
 ### Professional Atmosian
 
-A 3×3 chamber for tritium, with five scrubbers for tritium and two for the exhaust:
+![Professional Atmosian](docs/pro.en.png)
 
-![The tritium chamber](docs/pro-tritium.en.png)
+All stations are built once and nothing is rebuilt between the stages. Every gas has pipes of its own.
 
-A 3×3 chamber for BZ, which forms faster the more room it has:
-
-![The BZ chamber](docs/pro-bz.en.png)
-
-And a purple line for every other gas: canisters, a thermomachine, a canister in which the reaction happens, and a filter:
-
-![A purple line](docs/pro-line.en.png)
+- **Tritium:** a 3×3 chamber with five scrubbers for tritium and two for the exhaust.
+- **BZ:** a 3×3 chamber, because BZ forms faster the more room it has.
+- **Every other gas:** a purple line with canisters, a thermomachine, a canister in which the reaction happens, and a filter.
 
 ## The gases
 
@@ -124,15 +123,28 @@ works out the release pressure for your mix. For the one it starts with:
 - Wear a hardsuit and internals. Check every line with an analyzer for leaks before you turn anything on.
 - Leave a wall at two corners of the chamber, or build next to one. The air alarm and the ignition switch need it.
 
+## Old gas in the pipes
+
+A canister that you take off leaves gas behind: up to 336 mol in the port of the mixer or pump next to it. The next canister gets that gas. 100
+mol of old oxygen in the ghetto reactor are enough for Nitrium to reach 36,000 K instead of 7,000 K, and a canister melts at 10,000 K.
+
+- **Ghetto gas and Expert** use the same pipes for every gas. Each stage starts with cleaning: put a Portable Pipe Scrubber with every gas
+  selected on each connector on which the gas changes, for a few seconds. The steps name them, the time is counted.
+- **Professional Atmosian** needs no cleaning. The pipes of a station never see another gas.
+- After a tritium fire turn the mixer off first and let the injector empty the purple pipe, or plasma and oxygen stay in it.
+- As little as 5 mol of Hyper-Noblium stop every reaction above 20 K. Clean well before you use the setup again.
+- The amounts to make already include the gas that stays behind.
+
 ## When something goes wrong
 
 | What you see | What to do |
 | --- | --- |
 | Two pipes next to each other joined | Paint each line in the colour of the map, different colours do not join |
 | No tritium comes out | There is too little oxygen. Keep more than 96 times as much oxygen as plasma |
-| The fire does not start | The oxygen in the injector pipe has to be used up first, that takes up to a minute. Check that igniter and switch have the same ID |
+| The fire does not start | Check that igniter and switch have the same ID, and that the mixer is no longer at 100% oxygen |
 | No Hyper-Noblium | The gas has to be below 15 K. T1 and T2 thermomachines cannot do that, T3 gets to 13 K |
 | Nitrium gets less again | Below 343 K it falls apart while there is oxygen. Stop at 400 K and take it out |
+| A reaction does not start or gets far too hot | There is old gas in the pipes, see above |
 | BZ slows down | It gets warmer than 313 K or the pressure is too high. Cool it and use less gas at once |
 | The air alarm shows the wrong place | Click the air sensor and then the unlocked alarm with a multitool |
 | A Pipe Scrubber stops | It is full at 2533 kPa. Empty it at the unload connector |
@@ -174,7 +186,7 @@ the drawing itself.
 
 ## Not covered
 
-- The setups are simulated, not tried on a server. The tiles below the holofans count as a vacuum: they stop gas, but not heat. Filling and carrying a scrubber are taken as 30 seconds each, building is not counted.
+- The setups are simulated, not tried on a server. The tiles below the holofans count as a vacuum: they stop gas, but not heat. Filling and carrying a scrubber are taken as 30 seconds each, cleaning a connector as 20, building is not counted.
 - Setups for gases other than the ones in the list, for crystals and for the HFR.
 - In the resource planner: laying pipes and pump speed. Filling and emptying is taken as 30 seconds a batch.
 - Heat, iron and damage of the HFR. Its rates are theoretical upper limits, heating up is taken as 300 seconds a power level.

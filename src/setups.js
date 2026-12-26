@@ -4,11 +4,15 @@ import { TICK_SECONDS } from './reactions.js';
 import {
   biggest,
   biggestInPipes,
+  CANISTER,
+  feedVolume,
   GAS_R,
   heatOf,
   MELTS,
   MIXER_LIMIT,
+  MIXER_PORT,
   playRig,
+  PORT,
   ROOM,
   rigOf,
   totalMoles,
@@ -225,7 +229,11 @@ const MIX_SECONDS = 120;
 /** To suck the leftovers out of a chamber into an empty canister. */
 const CLEAR_SECONDS = 60;
 /** The last port before a canister keeps its share of the product. */
-const KEPT = 2000 / (2000 + 200);
+const KEPT = CANISTER / (CANISTER + PORT);
+/** To clean one connector with a Portable Pipe Scrubber. */
+const RINSE_SECONDS = 20;
+/** The mixer is off, the rest of the pipe behind it still burns. */
+const DRAIN_SECONDS = 30;
 /** A canister at the pressure of a mixer. */
 export const CANISTER_MOLES = (MIXER_LIMIT * 2000) / (GAS_R * ROOM);
 const cache = new Map();
@@ -286,7 +294,9 @@ function stage(gas, setup, want, tier) {
       heat: heatText(one.phases, parts),
       phases: [...one.phases.map(({ id }) => id), 'empty'],
       seconds: seconds.slice(1),
-      time: seconds.reduce((sum, s) => sum + s, 0) * batches,
+      time:
+        seconds.reduce((sum, s) => sum + s, 0) * batches +
+        (ring ? (batches - 1) * RINSE_SECONDS : 0),
       maxTemperature: one.state.maxTemperature,
       maxPressure: one.state.maxPressure,
       left: ring ? leftIn(one.state) * batches : 0,
@@ -321,17 +331,20 @@ const LIT = 520;
 /** Without a scrubber for the exhaust the chamber has to be emptied after this. */
 const LONGEST = 20 * 60 * 2;
 
-/** Mixer pressure and pump speed that give this many moles a tick. */
+/**
+ * Mixer pressure and pump speed that give this many moles a tick. The mixer only passes on what its 300 L are short of
+ * the pressure. A fast pump at a low pressure leaves less gas in the pipe when it is over.
+ */
 function flow(moles) {
-  let best = null;
-  for (let rate = 1; rate <= 60; rate++)
-    for (let kpa = 500; kpa <= 4500; kpa += 100) {
-      const got = (kpa * rate) / (GAS_R * ROOM);
-      const off = Math.abs(got - moles);
-      if (!best || off < best.off - 1e-9) best = { rate, kpa, moles: got, off };
-    }
-  return best;
+  for (const rate of [100, 50, 20, 10]) {
+    const each = GAS_R * ROOM * (1 / rate + 1 / MIXER_PORT);
+    const kpa = Math.round(moles * each);
+    if (kpa >= 100) return { rate, kpa, moles: kpa / each, inPipe: kpa / each / rate };
+  }
+  return null;
 }
+/** The mixer while the injector fills a chamber with oxygen at 200 L/s. */
+const OXYGEN_KPA = 1000;
 
 export function burn(setup, want, tier = 1) {
   const key = ['burn', setup, want.toPrecision(5), tier].join();
@@ -339,7 +352,7 @@ export function burn(setup, want, tier = 1) {
   const { rig, o2, feed, waste } = BURNS[setup];
   const percent = OXYGEN;
   const chamber = Boolean(rigOf(rig).room);
-  const { rate, kpa: mixer, moles } = flow(feed);
+  const { rate, kpa: mixer, moles, inPipe } = flow(feed);
   const fits = chamber ? molesInRoom(rig) : molesPerKpa(rig);
   const kpa = Math.round(o2 / fits);
   const mix = {
@@ -391,16 +404,32 @@ export function burn(setup, want, tier = 1) {
   const made = state.out.tritium * runs * KEPT;
   const seconds = state.seconds;
   const { ring } = rigOf(rig);
+  // What is in the pipe behind the mixer burns at the end without making much.
+  const rest = inPipe * feedVolume(rig);
+  const lost = {
+    o2:
+      (rest * percent) / 100 +
+      (chamber
+        ? (OXYGEN_KPA / (GAS_R * ROOM * (1 + 200 / MIXER_PORT))) * feedVolume(rig)
+        : 0),
+    plasma: (rest * (100 - percent)) / 100,
+  };
+  const filling = chamber
+    ? (o2 * GAS_R * ROOM * (1 / 200 + 1 / MIXER_PORT) * TICK_SECONDS) / OXYGEN_KPA
+    : 0;
   const found = {
     gas: 'tritium',
     rig,
     tier,
     batches: runs,
     made,
-    used: { o2: state.used.o2 * runs, plasma: state.used.plasma * runs },
+    used: {
+      o2: (state.used.o2 + lost.o2) * runs,
+      plasma: (state.used.plasma + lost.plasma) * runs,
+    },
     fill: [{ dock: 'AB', gases: ['o2', 'plasma'], percent: [100, 0], kpa }],
     kpa,
-    flow: { mixer, rate, percent: [percent, 100 - percent] },
+    flow: { mixer, rate, percent: [percent, 100 - percent], fill: OXYGEN_KPA },
     phases: chamber ? ['ignite', 'feed'] : ['preheat', 'ignite', 'feed'],
     heat: chamber
       ? [null, null]
@@ -410,10 +439,13 @@ export function burn(setup, want, tier = 1) {
     left: ring ? leftIn(state) * runs : 0,
     time:
       (FILL_SECONDS +
-        (ring ? 2 * CLEAR_SECONDS : 0) +
+        filling +
+        DRAIN_SECONDS +
+        (ring ? 2 : 1) * CLEAR_SECONDS +
         CARRY_SECONDS * state.swaps +
         seconds.reduce((sum, s) => sum + s, 0)) *
-      runs,
+        runs +
+      (runs - 1) * RINSE_SECONDS,
     rate: state.out.tritium / ((seconds.at(-1) + seconds.at(-2)) / 60),
     maxTemperature: state.maxTemperature,
     maxPressure: state.maxPressure,
@@ -470,6 +502,32 @@ export function mixOf(wanted) {
   };
 }
 
+/**
+ * A canister that is taken off its connector leaves gas in the port behind it, and the next canister would get that.
+ * In a rig for several gases every stage starts with cleaning the connectors on which the gas changes.
+ */
+function addRinses(stages) {
+  const last = {};
+  let product = null;
+  for (const stage of stages) {
+    const docks = [];
+    stage.fill
+      .flatMap(({ gases }) => gases)
+      .forEach((gas, i) => {
+        const dock = 'ABCD'[i];
+        if (last[dock] && last[dock] !== gas) docks.push({ dock, gas: last[dock] });
+        last[dock] = gas;
+      });
+    if (product) {
+      stage.rinse = { docks, product };
+      // Two Pipe Scrubbers hold the last product in the ghetto rig.
+      const more = stage.rig.startsWith('ghetto') ? 2 : 1;
+      stage.time += (docks.length + more) * RINSE_SECONDS;
+    }
+    product = stage.gas;
+  }
+}
+
 /** `wanted`: gas -> moles. The stages come back in the order in which they are done. */
 export function design(setup, wanted, tier = 1) {
   const need = { ...wanted };
@@ -482,8 +540,11 @@ export function design(setup, wanted, tier = 1) {
         : stage(gas, setup, need[gas], tier);
     if (!done || done.works === false) return { setup, failed: gas };
     stages.unshift({ ...done });
-    for (const id in done.used) need[id] = (need[id] ?? 0) + done.used[id];
+    // The canister goes on to the next stage without the gas in the port.
+    for (const id in done.used)
+      need[id] = done.used[id] + ((need[id] ?? 0) * (CANISTER + PORT)) / CANISTER;
   }
+  if (setup !== 'pro') addRinses(stages);
   const raw = {};
   for (const gas of RAW) if (need[gas]) raw[gas] = need[gas];
   // A stage can start when the gases it uses are there. In the pro setup every stage has a station of its own.

@@ -157,6 +157,7 @@ function burn9() {
       at('mixer', 3, 8, EAST),
       dock('B', 3, 9, NORTH),
       ...pipe('main', ...[8, 7, 6, 5, 4].map((y) => [4, y])),
+      at('meter', 4, 7),
       at('injector', 4, 3, SOUTH),
       at('igniter', 4, 3),
       at('sensor', 4, 3),

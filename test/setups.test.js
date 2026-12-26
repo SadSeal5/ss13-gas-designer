@@ -11,8 +11,10 @@ import {
   runSteps,
   SETUP_TEXT,
   shopping,
+  siteOf,
   VERDICTS,
 } from '../src/guide.js';
+import { DATA } from '../src/data.js';
 import { KIT } from '../src/kit.js';
 import { armsOf, back, joined, layoutOf, portsOf, STEP } from '../src/layouts.js';
 import { MELTS, MIXER_LIMIT, playRig, rigOf } from '../src/rigs.js';
@@ -101,6 +103,53 @@ function checkPair(pair, where) {
   assert.doesNotMatch(pair[1], TURKISH, where);
 }
 
+/** No connector gets a second gas without being cleaned, and in the pro setup none ever gets one. */
+function checkRinses(plan, where) {
+  const had = new Map();
+  for (const stage of plan.stages) {
+    if (stage.gas === 'mix') continue;
+    const rig = plan.setup === 'pro' ? stage.gas : 'shared';
+    const last = had.get(rig);
+    const gases = stage.fill.flatMap((step) => step.gases);
+    if (last) {
+      assert.equal(stage.rinse.product, last.product, where);
+      const steps = runSteps(stage).slice(0, 3).map(([, en]) => en).join(' ');
+      gases.forEach((gas, i) => {
+        if (!last[i] || last[i] === gas) return;
+        const dock = 'ABCD'[i];
+        assert.ok(stage.rinse.docks.some((o) => o.dock === dock && o.gas === last[i]), where);
+        assert.ok(steps.includes(DATA.gases[last[i]].name), `${where}: ${stage.gas} ${last[i]}`);
+      });
+      assert.ok(
+        steps.includes(plan.setup === 'ghetto' ? DATA.gases[last.product].name : 'product connector'),
+        where,
+      );
+    } else assert.equal(stage.rinse, undefined, where);
+    had.set(rig, { ...last, ...gases, product: stage.gas });
+  }
+  if (plan.stages.some(({ rinse }) => rinse))
+    assert.ok(shopping(plan).list.some(({ art }) => art === 'pipe_scrubber'), where);
+}
+
+/** One map shows everything that has to be built, without touching each other. */
+function checkSite(plan, where) {
+  const site = siteOf(plan);
+  assert.equal(
+    site.items.length,
+    rigsOf(plan).reduce((sum, { layout }) => sum + layout.items.length, 0),
+  );
+  for (const stage of plan.stages)
+    assert.equal(site.stations.filter(({ stages }) => stages.includes(stage)).length, 1, where);
+  site.stations.forEach((a, i) => {
+    assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.w <= site.w && a.y + a.h <= site.h, where);
+    for (const b of site.stations.slice(i + 1))
+      assert.ok(
+        a.x + a.w < b.x || b.x + b.w < a.x || a.y + a.h < b.y || b.y + b.h < a.y,
+        `${where}: ${a.id} and ${b.id}`,
+      );
+  });
+}
+
 function checkDesign(setup, wanted, tier) {
   const plan = design(setup, wanted, tier);
   const where = `${setup} ${JSON.stringify(wanted)} T${tier}`;
@@ -145,6 +194,8 @@ function checkDesign(setup, wanted, tier) {
         }
   }
   for (const step of buildSteps(plan)) checkPair(step, where);
+  checkRinses(plan, where);
+  checkSite(plan, where);
   const { list, fittings, tools } = shopping(plan);
   for (const { art, name, how, count } of [...list, ...fittings]) {
     assert.ok(KIT[art], art);
@@ -165,6 +216,22 @@ for (const setup of SETUPS)
     const mix = { nitrium: 225, pluoxium: 225, hypernoblium: 50 };
     for (const tier of [1, 2, 3, 4]) checkDesign(setup, mix, tier);
   });
+
+test('old gas ruins a reaction', () => {
+  // Why the connectors are cleaned: oxygen of the stage before in the reactor for Nitrium.
+  const stage = design('ghetto', { nitrium: 225 }, 1).stages.find(({ gas }) => gas === 'nitrium');
+  const hottest = (o2) =>
+    playRig(
+      'ghetto',
+      { ...stage.used, o2: stage.used.o2 + o2 },
+      [
+        { heat: 'max', until: (s) => s.temperature > 700 },
+        { ticks: 60 },
+      ],
+    ).maxTemperature;
+  assert.ok(hottest(0) < MELTS);
+  assert.ok(hottest(100) > MELTS);
+});
 
 test('the setups get faster', () => {
   const mix = { nitrium: 225, pluoxium: 225, hypernoblium: 50 };

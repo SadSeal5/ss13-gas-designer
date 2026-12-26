@@ -191,9 +191,13 @@ function buildRig(id) {
   // The pipe that the thermomachine or the injector of the reaction is on.
   const heart = has('injector') ?? layout.items.find(({ kind, job }) => kind === 'thermo' && !job);
   const ring = layout.items.some(({ job }) => job === 'ring');
-  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0], ring);
+  // The ghetto rig is only shut off from its mixer while tritium burns.
+  const open = ring || id === 'ghetto';
+  const { arms, ports } = netOf(layout, heart, portsOf(heart)[0], open);
   const parts = [{ kind: 'pipe', volume: arms * ARM }];
   const add = (kind, volume, more) => parts.push({ kind, volume, ...more });
+  // An open valve is two ports.
+  if (open) add('port', 2 * PORT);
   const scrubbing = layout.items.filter(({ kind }) => kind === 'scrubber');
   for (const [item] of ports) {
     const { kind, holds, job } = item;
@@ -245,6 +249,16 @@ const built = new Map();
 export function rigOf(id) {
   if (!built.has(id)) built.set(id, buildRig(id));
   return built.get(id);
+}
+/** The volume of the pipe behind the mixer while the valve is closed. */
+export function feedVolume(id) {
+  const { layout } = rigOf(id);
+  const mixer = layout.items.find(({ kind }) => kind === 'mixer');
+  const { arms, ports } = netOf(layout, mixer, mixer.dir);
+  return ports.reduce(
+    (sum, [{ kind }]) => sum + (kind === 'mixer' ? MIXER_PORT : PORT),
+    arms * ARM,
+  );
 }
 /** The biggest share of the gas that is in one place. Reactions count their least moles there. */
 export const biggest = (id) => rigOf(id).biggest;
@@ -398,4 +412,4 @@ export function playRig(id, fill, phases, tier = 1) {
   return state;
 }
 
-export { GAS_R, ROOM, totalMoles };
+export { CANISTER, GAS_R, MIXER_PORT, PORT, ROOM, totalMoles };
